@@ -16,6 +16,10 @@ import {
   eliminarBovedaAdministrativa,
   eliminarItem,
   guardarClavePropia,
+  cargarMiAcceso,
+  guardarSolicitudAcceso,
+  accesosPendientes,
+  guardarConcesion,
   renombrarBoveda,
   repararClaveDueno,
   guardarItem,
@@ -155,6 +159,8 @@ export default function AdminBoveda() {
 
   const [master, setMaster] = useState('');
   const [master2, setMaster2] = useState('');
+  /** Sin envoltura propia, la maestra legado sólo se usa si el usuario lo elige. */
+  const [usarMaestra, setUsarMaestra] = useState(false);
   const [errorMaestra, setErrorMaestra] = useState(null);
 
   const [datos, setDatos] = useState(null);
@@ -454,65 +460,166 @@ useEffect(() => {
     [accessToken],
   );
 
+  /**
+   * Un admin (o el dueño) con la DEK abierta concede el acceso a cada
+   * miembro que lo haya solicitado. Best-effort: si falla, la bóveda sigue
+   * abierta y se reintenta en el próximo desbloqueo.
+   */
+  const concederPendientes = useCallback(async (b) => {
+    try {
+      const keyVersion = b.clave.keyVersion;
+      const pendientes = await accesosPendientes({ vaultId: b.bovedaId, keyVersion });
+      let concedidos = 0;
+      for (const p of pendientes) {
+        const r = await obtenerCliente().concederAcceso({ userId: p.userId, publica: p.bytes });
+        const ok = await guardarConcesion({
+          vaultId: b.bovedaId,
+          userId: p.userId,
+          publica: p.publica,
+          keyVersion,
+          efimera: r.efimera,
+          envoltura: r.envoltura,
+        });
+        if (ok) concedidos += 1;
+      }
+      if (concedidos > 0) {
+        setMensaje({ tipo: 'ok', texto: `Se activó el acceso a la bóveda de ${concedidos} persona(s).` });
+      }
+    } catch (err) {
+      console.warn('[bóveda] no se pudieron conceder los accesos pendientes', err);
+    }
+  }, [obtenerCliente]);
+
+  /** Desbloqueo normal: la envoltura de `b.clave` se abre con `password`. */
+  const abrirCon = useCallback(async (b, password) => {
+    const r = await desbloquear({ masterPassword: password, salt: b.salt, parametros: b.parametros });
+    const cliente = obtenerCliente();
+    await cliente.abrirDEK(b.clave.envoltura, b.clave.contexto);
+    const { lista, rotos } = await descifrarTodo(cliente, b.items);
+    setDatos({ gen: r.generacion, lista, rotos });
+    setMaster('');
+    setMaster2('');
+    await registrarEvento({ evento: 'BOVED_UNLOCK', vaultId: b.bovedaId });
+    await concederPendientes(b);
+  }, [concederPendientes, descifrarTodo, desbloquear, obtenerCliente]);
+
+  /**
+   * Acceso sin maestra: si un admin ya concedió mi solicitud, la convierto
+   * en mi envoltura propia y abro; si no, publico (o renuevo) la solicitud.
+   * Devuelve true si la bóveda quedó abierta.
+   */
+  const accederSinMaestra = useCallback(async (password) => {
+    if (!(await verificarPasswordPanel(password))) return false;
+    const cliente = obtenerCliente();
+    const vaultId = bootstrap.bovedaId;
+    const base = { password, salt: bootstrap.salt, parametros: bootstrap.parametros, vaultId };
+    const mio = await cargarMiAcceso(vaultId);
+
+    if (mio?.concesion) {
+      let propia = null;
+      try {
+        propia = await cliente.abrirAccesoConcedido({
+          ...base,
+          userId: mio.userId,
+          solicitud: mio.solicitud,
+          concesion: mio.concesion,
+        });
+      } catch {
+        // La solicitud quedó bajo una contraseña anterior: se renueva abajo.
+      }
+      if (propia) {
+        await guardarClavePropia({ vaultId, keyVersion: propia.keyVersion, envoltura: propia.envoltura });
+        const b = await leerBootstrap();
+        setBootstrap(b);
+        await abrirCon(b, password);
+        return true;
+      }
+    }
+
+    const solicitud = await cliente.crearSolicitudAcceso(base);
+    await guardarSolicitudAcceso({ vaultId, publica: solicitud.publica, envoltura: solicitud.envoltura });
+    setMaster('');
+    setMensaje({
+      tipo: 'ok',
+      texto:
+        'Tu acceso a la bóveda quedó solicitado. Se activa solo la próxima vez que un administrador ' +
+        'abra la bóveda; después entra aquí con tu contraseña de panel.',
+    });
+    return false;
+  }, [abrirCon, bootstrap, leerBootstrap, obtenerCliente, verificarPasswordPanel]);
+
   const alDesbloquear = useCallback(
     async (e) => {
       e?.preventDefault?.();
       setErrorMaestra(null);
       setMensaje(null);
-      if (!bootstrap?.clave) {
-        setErrorMaestra(sinClave ? avisoSinClave : 'No se pudo cargar la bóveda. Recarga la página.');
+      if (!bootstrap?.boveda) {
+        setErrorMaestra('No se pudo cargar la bóveda. Recarga la página.');
         return;
       }
+      const migrando = usarMaestra && Boolean(bootstrap.migracionPendiente);
       try {
-        const migrando = Boolean(bootstrap.migracionPendiente);
-        if (migrando) {
-          // 1) la contraseña de panel se verifica en el backend ANTES de
-          //    derivar nada: sólo así la fila propia se guarda bajo una
-          //    contraseña que de verdad abre el panel.
-          if (!(await verificarPasswordPanel(master2))) return;
+        // Sin envoltura propia (usuario nuevo, reset de contraseña, cuenta
+        // re-enlazada): acceso por solicitud, sin la maestra.
+        if (!migrando && !bootstrap.clavePropia) {
+          await accederSinMaestra(master);
+          return;
         }
-        // 2) abrir la DEK con lo que haya (maestra legado en migración,
-        //    contraseña de panel en el caso normal — misma derivación).
-        const r = await desbloquear({
-          masterPassword: master,
-          salt: bootstrap.salt,
-          parametros: bootstrap.parametros,
-        });
-        const cliente = obtenerCliente();
-        await cliente.abrirDEK(bootstrap.clave.envoltura, bootstrap.clave.contexto);
         if (migrando) {
-          // 3) re-envolver la MISMA DEK bajo MI contraseña de panel (R120
-          //    en el worker) y guardarla con upsert: si algo falla, la fila
-          //    legado sigue intacta y se puede reintentar.
+          // la contraseña de panel se verifica en el backend ANTES de derivar
+          // nada: la fila propia se guarda bajo una contraseña que abre el panel.
+          if (!(await verificarPasswordPanel(master2))) return;
+          const r = await desbloquear({ masterPassword: master, salt: bootstrap.salt, parametros: bootstrap.parametros });
+          const cliente = obtenerCliente();
+          await cliente.abrirDEK(bootstrap.clave.envoltura, bootstrap.clave.contexto);
           const nueva = await cliente.migrarClaveUsuario({ passwordUsuario: master2 });
           await guardarClavePropia({
             vaultId: bootstrap.bovedaId,
             keyVersion: nueva.contexto.keyVersion,
             envoltura: nueva.envoltura,
           });
-          setBootstrap(await leerBootstrap());
+          const b = await leerBootstrap();
+          setBootstrap(b);
+          setUsarMaestra(false);
+          const { lista, rotos } = await descifrarTodo(cliente, b.items);
+          setDatos({ gen: r.generacion, lista, rotos });
+          setMaster('');
+          setMaster2('');
+          await registrarEvento({ evento: 'BOVED_UNLOCK', vaultId: b.bovedaId });
+          await concederPendientes(b);
+          return;
         }
-        const { lista, rotos } = await descifrarTodo(cliente, bootstrap.items);
-        setDatos({ gen: r.generacion, lista, rotos });
-        setMaster('');
-        setMaster2('');
-        await registrarEvento({ evento: 'BOVED_UNLOCK', vaultId: bootstrap.bovedaId });
+        try {
+          await abrirCon(bootstrap, master);
+        } catch (err) {
+          if (err?.name !== 'ErrorDescifrado') throw err;
+          bloquear();
+          // Mi envoltura no abre: o la contraseña es incorrecta (lo dice el
+          // backend) o quedó bajo una contraseña anterior y se pide acceso.
+          await accederSinMaestra(master);
+        }
       } catch (err) {
-        setErrorMaestra(err?.message || 'No se pudo desbloquear.');
+        setErrorMaestra(
+          err?.name === 'ErrorDescifrado'
+            ? 'No se pudo abrir la bóveda con esa contraseña.'
+            : err?.message || 'No se pudo desbloquear.',
+        );
         bloquear();
       }
     },
     [
-      avisoSinClave,
+      abrirCon,
+      accederSinMaestra,
       bootstrap,
       bloquear,
+      concederPendientes,
       descifrarTodo,
       desbloquear,
       leerBootstrap,
       master,
       master2,
       obtenerCliente,
-      sinClave,
+      usarMaestra,
       verificarPasswordPanel,
     ],
   );
@@ -1176,7 +1283,8 @@ useEffect(() => {
     // §11 — sin envoltura propia todavía: se ofrece la maestra legado UNA
     // vez, junto a la contraseña de panel, y al guardarla la siguiente
     // apertura es sólo con la contraseña de usuario.
-    const migrando = !creada && Boolean(bootstrap?.migracionPendiente);
+    const migrando = !creada && usarMaestra && Boolean(bootstrap?.migracionPendiente);
+    const pidiendoAcceso = !creada && !migrando && Boolean(bootstrap?.boveda) && !bootstrap?.clavePropia;
     return (
       <div className="m-6 max-w-lg rounded-xl border border-gray-200 bg-white p-6">
         <div className="flex items-center gap-2">
@@ -1290,7 +1398,7 @@ useEffect(() => {
           </p>
         )}
 
-        {sinClave && !bootstrap?.propiaReparable && (
+        {sinClave && !pidiendoAcceso && !bootstrap?.propiaReparable && (
           <p
             className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
             role="alert"
@@ -1324,6 +1432,14 @@ useEffect(() => {
         )}
 
         <form onSubmit={creada ? alCrear : alDesbloquear} className="mt-5 space-y-3">
+          {pidiendoAcceso && (
+            <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+              Primera vez (o cambiaste tu contraseña): escribe tu contraseña de panel. Si un
+              administrador ya activó tu acceso, la bóveda se abre; si no, queda solicitado y se
+              activa la próxima vez que un administrador la abra.
+            </p>
+          )}
+
           {migrando && (
             <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Primera apertura con clave por usuario: introduce la maestra legado y, además, tu
@@ -1402,7 +1518,7 @@ useEffect(() => {
             disabled={
               ocupado ||
               master.length === 0 ||
-              (sinClave && !migrando) ||
+              (sinClave && !migrando && !pidiendoAcceso) ||
               (creada && !puedeEscribir) ||
               ((creada || migrando) && master2.length === 0)
             }
@@ -1414,9 +1530,21 @@ useEffect(() => {
                 ? 'Crear bóveda'
                 : migrando
                   ? 'Migrar y desbloquear'
-                  : 'Desbloquear'}
+                  : pidiendoAcceso
+                    ? 'Entrar a la bóveda'
+                    : 'Desbloquear'}
           </button>
         </form>
+
+        {!creada && bootstrap?.migracionPendiente && (
+          <button
+            type="button"
+            onClick={() => { setUsarMaestra((v) => !v); setErrorMaestra(null); }}
+            className="mt-2 text-xs font-medium text-gray-500 underline hover:text-gray-700"
+          >
+            {usarMaestra ? 'Entrar sin la contraseña maestra' : 'Tengo la contraseña maestra'}
+          </button>
+        )}
 
         {ocupado && (
           <p className="mt-3 text-xs text-gray-400">

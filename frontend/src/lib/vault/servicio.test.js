@@ -1066,3 +1066,52 @@ describe('Fase 3 §11 — KEK por usuario (contraseña de panel)', () => {
     assert.deepEqual(await nueva.manejar({ tipo: 'deserializarItem', datos: descifrado }), ITEM);
   });
 });
+
+describe('acceso por usuario sin maestra', () => {
+  test('miembro solicita, admin concede, miembro abre la bóveda con SU contraseña', async () => {
+    const salt = saltAleatorio();
+    const admin = crearServicioBoveda();
+    await admin.manejar({ tipo: 'desbloquear', datos: { masterPassword: MAESTRA, salt, parametros: PARAMS } });
+    const creada = await admin.manejar({
+      tipo: 'crearBoveda',
+      datos: { item: ITEM, contextoItem: CONTEXTO_ITEM, contextoDEK: CONTEXTO_DEK },
+    });
+
+    const miembro = crearServicioBoveda();
+    const panel = 'contrasena-de-panel-del-miembro';
+    const solicitud = await miembro.manejar({
+      tipo: 'crearSolicitudAcceso',
+      datos: { password: panel, salt, parametros: PARAMS, vaultId: 'v-1' },
+    });
+    const r = await admin.manejar({ tipo: 'concederAcceso', datos: { userId: 'u-2', publica: solicitud.publica } });
+    const concesion = { ...r, keyVersion: 1 };
+
+    await assert.rejects(
+      miembro.manejar({
+        tipo: 'abrirAccesoConcedido',
+        datos: { password: 'otra', salt, parametros: PARAMS, vaultId: 'v-1', userId: 'u-2', solicitud, concesion },
+      }),
+    );
+
+    const propia = await miembro.manejar({
+      tipo: 'abrirAccesoConcedido',
+      datos: { password: panel, salt, parametros: PARAMS, vaultId: 'v-1', userId: 'u-2', solicitud, concesion },
+    });
+
+    await miembro.manejar({ tipo: 'desbloquear', datos: { masterPassword: panel, salt, parametros: PARAMS } });
+    await miembro.manejar({ tipo: 'abrirDEK', datos: { envoltura: propia.envoltura, contexto: CONTEXTO_DEK } });
+    const plano = await miembro.manejar({
+      tipo: 'descifrarItem',
+      datos: { envoltura: creada.envoltura, contextoItem: CONTEXTO_ITEM },
+    });
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(plano)), ITEM);
+  });
+
+  test('conceder exige la DEK abierta', async () => {
+    const servicio = await desbloqueada();
+    await assert.rejects(
+      servicio.manejar({ tipo: 'concederAcceso', datos: { userId: 'u-2', publica: bytesAleatorios(32) } }),
+      (e) => e.codigo === CODIGOS.sinDEK,
+    );
+  });
+});

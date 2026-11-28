@@ -34,6 +34,10 @@ export const PROPOSITOS = Object.freeze({
    */
   par_firma: 'par_firma',
   par_canje: 'par_canje',
+  /** Acceso por usuario: privada X25519 de la solicitud, bajo la KEK de su contraseña de panel. */
+  acceso: 'acceso',
+  /** Acceso por usuario: DEK envuelta hacia la pública de la solicitud (ECDH + HKDF). */
+  concesion: 'concesion',
 });
 
 function exigirProposito(proposito) {

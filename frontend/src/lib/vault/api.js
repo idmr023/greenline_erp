@@ -28,6 +28,8 @@ export const TABLAS = Object.freeze({
   clavesPar: 'greenline_vault_user_keys',
   pubs: 'greenline_vault_user_pubs',
   shares: 'greenline_vault_shares',
+  // --- Acceso por usuario sin maestra (solicitud + concesión) ---
+  acceso: 'greenline_vault_acceso',
   // --- Equipo (§40): catálogo de categorías de la bóveda ---
   categorias: 'boveda_categorias',
 });
@@ -1261,4 +1263,83 @@ export async function revocarShare(id) {
     throw new Error('La compartición ya estaba revocada o no existe.');
   }
   return data[0].id;
+}
+
+// ---------------------------------------------------------------------------
+// Acceso por usuario sin maestra (acceso.js). Una fila por (bóveda, miembro):
+// la solicitud la escribe el miembro; la concesión, un admin por RPC.
+// ---------------------------------------------------------------------------
+
+/** Mi solicitud/concesión en esta bóveda, o `null`. */
+export async function cargarMiAcceso(vaultId) {
+  const userId = await obtenerOwnerId();
+  const filas = await consultar(TABLAS.acceso, () =>
+    supabase.from(TABLAS.acceso).select('*').eq('vault_id', vaultId).eq('user_id', userId).limit(1),
+  );
+  const fila = filas?.[0];
+  if (!fila) return null;
+  const sobre = (prefijo) => ({
+    algorithm: fila[`${prefijo}_algorithm`],
+    nonce: aBytes(fila[`${prefijo}_nonce`]),
+    ciphertext: aBytes(fila[`${prefijo}_ciphertext`]),
+    tag: aBytes(fila[`${prefijo}_tag`]),
+  });
+  return {
+    userId,
+    solicitud: { publica: aBytes(fila.publica), envoltura: sobre('solicitud') },
+    concesion: fila.concedido_at
+      ? { keyVersion: fila.key_version, efimera: aBytes(fila.efimera), envoltura: sobre('concesion') }
+      : null,
+  };
+}
+
+/** Publica (o reemplaza) mi solicitud. Reemplazarla invalida la concesión anterior. */
+export async function guardarSolicitudAcceso({ vaultId, publica, envoltura }) {
+  const userId = await obtenerOwnerId();
+  const fila = {
+    vault_id: vaultId,
+    user_id: userId,
+    publica: aTexto(publica),
+    solicitud_algorithm: envoltura.algorithm,
+    solicitud_nonce: aTexto(envoltura.nonce),
+    solicitud_ciphertext: aTexto(envoltura.ciphertext),
+    solicitud_tag: aTexto(envoltura.tag),
+    key_version: null,
+    efimera: null,
+    concesion_algorithm: null,
+    concesion_nonce: null,
+    concesion_ciphertext: null,
+    concesion_tag: null,
+    concedido_por: null,
+    concedido_at: null,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from(TABLAS.acceso).upsert(fila, { onConflict: 'vault_id,user_id' });
+  if (error) throw traducir(error, TABLAS.acceso);
+}
+
+/** Solicitudes de miembros sin concesión vigente. Vacío si no puedo conceder. */
+export async function accesosPendientes({ vaultId, keyVersion }) {
+  const { data, error } = await supabase.rpc('boveda_accesos_pendientes', {
+    p_vault_id: vaultId,
+    p_key_version: keyVersion,
+  });
+  if (error) throw traducir(error, TABLAS.acceso);
+  return (data || []).map((f) => ({ userId: f.user_id, publica: f.publica, bytes: aBytes(f.publica) }));
+}
+
+export async function guardarConcesion({ vaultId, userId, publica, keyVersion, efimera, envoltura }) {
+  const { data, error } = await supabase.rpc('boveda_conceder_acceso', {
+    p_vault_id: vaultId,
+    p_user_id: userId,
+    p_publica: publica,
+    p_key_version: keyVersion,
+    p_efimera: aTexto(efimera),
+    p_algorithm: envoltura.algorithm,
+    p_nonce: aTexto(envoltura.nonce),
+    p_ciphertext: aTexto(envoltura.ciphertext),
+    p_tag: aTexto(envoltura.tag),
+  });
+  if (error) throw traducir(error, TABLAS.acceso);
+  return data === true;
 }

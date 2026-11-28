@@ -59,6 +59,8 @@ export const ETIQUETAS = Object.freeze({
    * esa rama no revela la KEK, la DEK ni la de exportación.
    */
   comparticion: 'greenline-vault/v1/comparticion',
+  /** HKDF del ECDH que envuelve la DEK hacia la solicitud de acceso de un miembro. */
+  acceso: 'greenline-vault/v1/acceso',
 });
 
 /**

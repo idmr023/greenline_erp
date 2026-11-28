@@ -112,6 +112,11 @@ export function crearClienteBoveda({ fabricaWorker = workerPorDefecto } = {}) {
     /** §26 — abre una compartición recibida. */
     abrirShare: (datos) => pedir('abrirShare', datos),
 
+    // --- Acceso por usuario sin maestra (acceso.js) ---
+    crearSolicitudAcceso: (datos) => pedir('crearSolicitudAcceso', datos),
+    abrirAccesoConcedido: (datos) => pedir('abrirAccesoConcedido', datos),
+    concederAcceso: (datos) => pedir('concederAcceso', datos),
+
     /** §9 R27/R28: cierra todo y rechaza lo que quede en vuelo. */
     destruir() {
       if (destruido) return;

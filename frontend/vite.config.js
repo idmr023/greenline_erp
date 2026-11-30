@@ -158,6 +158,9 @@ export default defineConfig(({ mode }) => {
       },
     },
     server: {
+      // Puerto fijo: el sitio público usa 5173 en `npm run all`; sin strictPort se intercambian.
+      port: 5174,
+      strictPort: true,
       fs: {
         // /fase-2-implementacion importa un .md con ?raw desde docs/ (raíz del repo)
         allow: [path.resolve(root, '..')],

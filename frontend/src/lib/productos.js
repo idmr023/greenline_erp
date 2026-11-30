@@ -236,13 +236,20 @@ export function unidadesDisponibles(producto) {
   return stocks.length ? stocks.reduce((a, b) => a + Math.max(0, b), 0) : null;
 }
 
-// Escasez sin número exacto: < 3 -> "Últimas unidades en stock"; 3 a 5 -> "Quedan pocas unidades".
+// Escasez sin número exacto: < 3 -> "Últimas unidades"; 3 a 5 -> "Quedan pocas unidades".
 export function etiquetaEscasez(producto) {
   const n = unidadesDisponibles(producto);
   if (!(n > 0)) return null;
-  if (n < 3) return 'Últimas unidades en stock';
+  if (n < 3) return 'Últimas unidades';
   if (n <= 5) return 'Quedan pocas unidades';
   return null;
+}
+
+// Aviso único de escasez (tarjetas de Home y Tienda): stock real primero,
+// luego la lista manual de modelos. null si está agotado o no aplica.
+export function avisoEscasez(producto) {
+  if (!producto || producto.disponibilidad === 'Fuera de stock') return null;
+  return etiquetaEscasez(producto) || (esUltimasUnidades(producto) ? 'Últimas unidades' : null);
 }
 
 export function esUltimasUnidades(producto) {

@@ -25,6 +25,7 @@ import { crearExport as construirExport, abrirExport as abrirExportFichero } fro
 // Igual que el resto del worker: las privadas se generan y se usan aquí. ---
 import { abrirPar as abrirParPuro, envolverPar, generarParAsimetrico as generarParPuro } from './asimetrica.js';
 import { abrirShare as abrirSharePuro, envolverPara as envolverParaPuro } from './compartir.js';
+import { abrirConcesion, concederAcceso as concederAccesoPuro, crearSolicitud } from './acceso.js';
 
 export const CODIGOS = Object.freeze({
   bloqueada: 'BLOQUEADA',
@@ -762,6 +763,55 @@ export function crearServicioBoveda() {
       return abrirSharePuro({ share, parReceptor: par, publicaEmisor, revocado });
     },
 
+    // --- Acceso por usuario sin maestra (acceso.js) ---
+
+    /** Miembro sin envoltura propia: publica su solicitud bajo SU contraseña de panel. */
+    async crearSolicitudAcceso({ password, salt, parametros, vaultId }) {
+      validarMasterPassword(password);
+      const kek = derivarMaterialMaestro(password, aBytes(salt, 'salt'), parametros);
+      try {
+        return await crearSolicitud(kek.kek, { vaultId });
+      } finally {
+        borrarMaterial(kek);
+      }
+    },
+
+    /**
+     * Miembro con concesión: abre la DEK y la devuelve envuelta bajo su
+     * contraseña de panel (envoltura propia normal). R120 antes de devolver.
+     */
+    async abrirAccesoConcedido({ password, salt, parametros, vaultId, userId, solicitud, concesion }) {
+      validarMasterPassword(password);
+      const kek = derivarMaterialMaestro(password, aBytes(salt, 'salt'), parametros);
+      let dek = null;
+      try {
+        dek = await abrirConcesion(kek.kek, { vaultId, userId, solicitud, concesion });
+        const contexto = { vaultId, keyVersion: concesion.keyVersion, proposito: PROPOSITOS.dek };
+        const envoltura = await envolverClave(kek.kek, dek, contexto);
+        const reabierta = await desenvolverClave(kek.kek, envoltura, contexto);
+        const coincide = igualdadConstante(reabierta, dek);
+        borrar(reabierta);
+        if (!coincide) {
+          throw new ErrorBoveda('Verificación de la envoltura propia fallida (R120)', CODIGOS.masterIncorrecta);
+        }
+        return { envoltura, keyVersion: concesion.keyVersion };
+      } finally {
+        borrar(dek);
+        borrarMaterial(kek);
+      }
+    },
+
+    /** Admin con la DEK abierta: concede el acceso a la solicitud de un miembro. */
+    concederAcceso({ userId, publica }) {
+      const dek = exigirDEK();
+      return concederAccesoPuro(dek.clave, {
+        vaultId: dek.contexto.vaultId,
+        keyVersion: dek.contexto.keyVersion,
+        userId,
+        publica: aBytes(publica, 'publica'),
+      });
+    },
+
     /**
      * Despachador genérico de mensajes. Lo comparten el worker real y los
      * tests: así el protocolo se prueba igual que en producción.
@@ -802,6 +852,9 @@ export function crearServicioBoveda() {
         abrirPar: this.abrirPar,
         envolverPara: this.envolverPara,
         abrirShare: this.abrirShare,
+        crearSolicitudAcceso: this.crearSolicitudAcceso,
+        abrirAccesoConcedido: this.abrirAccesoConcedido,
+        concederAcceso: this.concederAcceso,
       };
       const manejador = manejadores[tipo];
       if (!manejador) {

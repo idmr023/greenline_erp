@@ -1513,6 +1513,15 @@ useEffect(() => {
             <p className="text-xs font-medium text-red-600" role="alert">{errorMaestra}</p>
           )}
 
+          {mensaje && !errorMaestra && (
+            <p
+              className={`text-xs ${mensaje.tipo === 'error' ? 'text-red-600' : 'text-emerald-700'}`}
+              role="status"
+            >
+              {mensaje.texto}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={

@@ -6,7 +6,7 @@ import {
   PERIODOS, formatoDia, formatoPct, formatoSoles, formatoVariacion, hoyLima, rangoDePeriodo, toCsv,
 } from '../../lib/decisiones';
 import {
-  Activity, AlertCircle, AlertTriangle, Download, Loader2, MapPin, Package, RefreshCw, ShieldCheck,
+  Activity, AlertCircle, AlertTriangle, Cube, Download, Loader2, MapPin, Package, RefreshCw, ShieldCheck,
   ShoppingCart, Sparkles, Target, TrendingUp,
 } from '../../lib/icons';
 import AdminDecisionesChat from './AdminDecisionesChat';
@@ -23,6 +23,7 @@ const PESTANAS = [
   { id: 'inventario', label: 'Inventario', icon: Package },
   { id: 'campanas', label: 'Campañas', icon: Target },
   { id: 'tecnico', label: 'Técnico', icon: Activity },
+  { id: 'juego', label: 'Juego', icon: Cube },
 ];
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -838,6 +839,224 @@ function Tecnico({ filtros }) {
 }
 
 // ------------------------------------------------------------
+// Juego "Arma tu GreenLine" (greenline/docs/Ideas/01)
+// ------------------------------------------------------------
+
+const PASOS_JUEGO = {
+  entrada: 'Clic en un acceso del sitio',
+  abrir: 'Abrieron el juego',
+  iniciar: 'Empezaron a jugar',
+  armado: 'Armaron el vehículo',
+  rodada: 'Terminaron el recorrido',
+  ver_ficha: 'Fueron a la ficha desde el juego',
+};
+const ORIGENES_JUEGO = { ficha: 'Ficha de producto', tienda: 'Tarjeta en /tienda', cuenta: 'Mi cuenta', directo: 'Ruta directa / otro' };
+const GRUPOS_JUEGO = { completaron: 'Completaron el juego', sin_terminar: 'Jugaron sin terminar', no_jugaron: 'No jugaron' };
+const nombreModelo = (slug) => slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+function UsoDiarioJuego({ serie }) {
+  const maximo = Math.max(1, ...serie.map((d) => d.abrieron));
+  const ancho = 100 / serie.length;
+  const alto = (v) => (v / maximo) * 38;
+  return (
+    <div>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="h-32 w-full" role="img" aria-label="Sesiones por día que abrieron y jugaron">
+        {serie.map((d, i) => (
+          <g key={d.dia}>
+            <rect x={i * ancho + ancho * 0.15} y={40 - alto(d.abrieron)} width={ancho * 0.7} height={alto(d.abrieron)} className="fill-brand/30" />
+            <rect x={i * ancho + ancho * 0.15} y={40 - alto(d.jugaron)} width={ancho * 0.7} height={alto(d.jugaron)} className="fill-brand">
+              <title>{`${formatoDia(d.dia)}: ${d.abrieron} abrieron, ${d.jugaron} jugaron`}</title>
+            </rect>
+          </g>
+        ))}
+      </svg>
+      <div className="mt-1 flex justify-between text-[11px] text-gray-400">
+        <span>{formatoDia(serie[0].dia)}</span>
+        <span>claro = abrieron · oscuro = jugaron</span>
+        <span>{formatoDia(serie[serie.length - 1].dia)}</span>
+      </div>
+    </div>
+  );
+}
+
+function Juego({ filtros }) {
+  const { datos, cargando, error, reintentar } = useConsulta(decisionesAPI.juego, filtros);
+  if (cargando || error) return <Estado cargando={cargando} error={error} onReintentar={reintentar} />;
+  if (!datos.eventosActivado) {
+    return <Vacio>Aún no se registran eventos del juego: falta aplicar las migraciones de eventos web (20261120100000_eventos_web.sql y 20261130150000_eventos_juego.sql).</Vacio>;
+  }
+
+  const paso = (accion) => datos.pasos.find((p) => p.accion === accion)?.sesiones ?? 0;
+  const ef = datos.efectividad;
+  const abrieron = paso('abrir');
+  const jugaron = paso('iniciar');
+  const cadena = datos.pasos.filter((p) => p.accion !== 'entrada');
+  const maximo = Math.max(1, ...cadena.map((p) => p.sesiones));
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[11px] text-gray-400">
+        Sesiones únicas del navegador (sin datos personales) de todo el sitio: el filtro de tienda no aplica aquí.
+      </p>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <Tarjeta titulo="Clics en los accesos" valor={paso('entrada')} detalle={<span className="text-xs text-gray-500">ficha, /tienda y Mi cuenta</span>} />
+        <Tarjeta titulo="Abrieron el juego" valor={abrieron} />
+        <Tarjeta
+          titulo="Jugaron"
+          valor={jugaron}
+          detalle={<span className="text-xs text-gray-500">{formatoPct(abrieron > 0 ? jugaron / abrieron : null)} de los que abrieron</span>}
+        />
+        <Tarjeta
+          titulo="Completaron todo"
+          valor={ef.completaron}
+          detalle={(
+            <span className="text-xs text-gray-500">
+              {formatoPct(ef.tasaCompletado)} de los que jugaron · {formatoPct(abrieron > 0 ? ef.completaron / abrieron : null)} de los que abrieron
+            </span>
+          )}
+        />
+        <Tarjeta
+          titulo="Armaron el vehículo"
+          valor={paso('armado')}
+          detalle={<span className="text-xs text-gray-500">{paso('ver_ficha')} fueron a la ficha desde el juego</span>}
+        />
+        <Tarjeta
+          titulo="Cuentas con progreso"
+          valor={datos.cuentas.activado ? datos.cuentas.total : '-'}
+          detalle={(
+            <span className="text-xs text-gray-500">
+              {datos.cuentas.activado
+                ? `${datos.cuentas.conCompleto} completaron un modelo · ${datos.cuentas.activas} jugaron en el periodo`
+                : 'El guardado en cuenta aún no está en producción'}
+            </span>
+          )}
+        />
+      </div>
+
+      <Seccion
+        titulo="Efectividad: ¿el juego lleva a la compra?"
+        fuente="Qué parte de cada grupo avanzó en la compra después de empezar a jugar (misma sesión del navegador)"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+                <th className="py-2 pr-3">Grupo</th>
+                <th className="py-2 pr-3">Sesiones</th>
+                <th className="py-2 pr-3">Vieron un producto</th>
+                <th className="py-2 pr-3">Agregaron al carrito</th>
+                <th className="py-2 pr-3">Iniciaron checkout</th>
+                <th className="py-2">Enviaron pedido</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ef.grupos.map((g) => (
+                <tr key={g.grupo} className="border-b border-gray-50">
+                  <td className="py-2 pr-3 font-semibold text-gray-900">{GRUPOS_JUEGO[g.grupo]}</td>
+                  <td className="py-2 pr-3">{g.sesiones}</td>
+                  <td className="py-2 pr-3">{g.grupo === 'no_jugaron' ? '-' : g.pasos.vista_producto}</td>
+                  <td className="py-2 pr-3">{g.pasos.agregar_carrito} <span className="text-xs text-gray-500">({formatoPct(g.tasaCarrito)})</span></td>
+                  <td className="py-2 pr-3">{g.pasos.checkout_inicio}</td>
+                  <td className="py-2 font-semibold">{g.pasos.pedido_enviado} <span className="text-xs font-normal text-gray-500">({formatoPct(g.tasaPedido)})</span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-[11px] text-gray-400">
+          "No jugaron" = sesiones que vieron un producto y no empezaron una partida. Si los que completan el juego piden más que los que
+          no jugaron, el juego suma; es una correlación (quien juega ya suele estar más interesado) y con pocas sesiones la diferencia no es confiable.
+        </p>
+      </Seccion>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Seccion titulo="¿Llegan y juegan?" fuente="Cada paso frente al anterior">
+          <ul className="space-y-2">
+            {cadena.map((p) => (
+              <li key={p.accion}>
+                <div className="mb-0.5 flex justify-between gap-2 text-sm">
+                  <span className="text-gray-800">{PASOS_JUEGO[p.accion]}</span>
+                  <span className="font-semibold text-gray-900">
+                    {p.sesiones}
+                    {p.tasaPasoAnterior != null && <span className="ml-1.5 text-xs font-normal text-gray-500">({formatoPct(p.tasaPasoAnterior)})</span>}
+                  </span>
+                </div>
+                <Barra valor={p.sesiones} maximo={maximo} />
+              </li>
+            ))}
+          </ul>
+        </Seccion>
+
+        <Seccion titulo="¿Desde dónde entran?" fuente="Clics en cada acceso y sesiones que llegaron al juego">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+                <th className="py-2 pr-3">Acceso</th>
+                <th className="py-2 pr-3">Clics</th>
+                <th className="py-2">Llegaron</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.origenes.map((o) => (
+                <tr key={o.origen} className="border-b border-gray-50">
+                  <td className="py-2 pr-3 font-semibold text-gray-900">{ORIGENES_JUEGO[o.origen]}</td>
+                  <td className="py-2 pr-3">{o.clics ?? '-'}</td>
+                  <td className="py-2">{o.llegadas}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Seccion>
+      </div>
+
+      <Seccion titulo="Uso por día">
+        {datos.porDia.length === 0 ? <Vacio>Nadie abrió el juego en este periodo.</Vacio> : <UsoDiarioJuego serie={datos.porDia} />}
+      </Seccion>
+
+      <Seccion
+        titulo="Modelos más jugados"
+        accion={(
+          <BotonCsv
+            nombre="juego_modelos"
+            filtros={filtros}
+            columnas={[
+              { clave: 'slug', titulo: 'Modelo' },
+              { clave: 'iniciados', titulo: 'Empezaron' },
+              { clave: 'armados', titulo: 'Armaron' },
+              { clave: 'rodadas', titulo: 'Rodaron' },
+            ]}
+            filas={datos.modelos}
+          />
+        )}
+      >
+        {datos.modelos.length === 0 ? <Vacio>Sin partidas en este periodo.</Vacio> : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+                <th className="py-2 pr-3">Modelo</th>
+                <th className="py-2 pr-3">Empezaron</th>
+                <th className="py-2 pr-3">Armaron</th>
+                <th className="py-2">Rodaron</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.modelos.map((m) => (
+                <tr key={m.slug} className="border-b border-gray-50">
+                  <td className="py-2 pr-3 font-semibold text-gray-900">{nombreModelo(m.slug)}</td>
+                  <td className="py-2 pr-3">{m.iniciados}</td>
+                  <td className="py-2 pr-3">{m.armados}</td>
+                  <td className="py-2">{m.rodadas}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Seccion>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
 // Página
 // ------------------------------------------------------------
 
@@ -869,7 +1088,7 @@ export default function AdminDecisiones() {
   );
 
   const Pestana = {
-    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico,
+    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico, juego: Juego,
   }[pestana];
   const hoy = hoyLima();
 

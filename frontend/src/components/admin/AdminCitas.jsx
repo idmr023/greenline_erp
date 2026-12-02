@@ -47,8 +47,12 @@ function formatFecha(iso) {
 }
 
 export default function AdminCitas() {
-  const { accessToken, ability } = useAuth();
+  const { accessToken, ability, user } = useAuth();
   const puedeEditar = ability.can('update', 'citas');
+  // Alcance por tienda (users.store_id), igual que AdminAgendaCitas: un rol
+  // de tienda sólo ve su sede (el backend lo impone) y no ve los correos de
+  // las demás tiendas.
+  const tiendaPropia = user?.storeId || '';
 
   const [tab, setTab] = useState('citas');
 
@@ -57,9 +61,12 @@ export default function AdminCitas() {
 
   useEffect(() => {
     citasAPI.tiendas()
-      .then((d) => setTiendas(d.tiendas || []))
+      .then((d) => {
+        const todas = d.tiendas || [];
+        setTiendas(tiendaPropia ? todas.filter((t) => t.id === tiendaPropia) : todas);
+      })
       .catch(() => setTiendas([]));
-  }, []);
+  }, [tiendaPropia]);
 
   return (
     <div className="p-8 max-w-6xl">
@@ -69,12 +76,14 @@ export default function AdminCitas() {
             <Wrench className="w-6 h-6 text-brand" /> Citas de servicio técnico
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Agenda por tienda. Las tiendas se enteran por correo (Google Calendar + .ics + acciones con token).
+            {tiendaPropia
+              ? `Citas de ${tiendas[0]?.name || 'tu tienda'}.`
+              : 'Agenda por tienda. Las tiendas se enteran por correo (Google Calendar + .ics + acciones con token).'}
           </p>
         </div>
       </div>
 
-      <div className="flex gap-1 mb-6 border-b border-gray-200">
+      {!tiendaPropia && <div className="flex gap-1 mb-6 border-b border-gray-200">
         {[
           { key: 'citas', label: 'Citas' },
           { key: 'destinatarios', label: 'Correos por tienda' },
@@ -91,9 +100,9 @@ export default function AdminCitas() {
             {t.label}
           </button>
         ))}
-      </div>
+      </div>}
 
-      {tab === 'citas'
+      {tab === 'citas' || tiendaPropia
         ? <TabCitas accessToken={accessToken} puedeEditar={puedeEditar} tiendas={tiendas} />
         : <TabDestinatarios accessToken={accessToken} puedeEditar={puedeEditar} tiendas={tiendas} />}
     </div>

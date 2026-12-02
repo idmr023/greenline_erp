@@ -33,6 +33,36 @@ const VALOR_BLACKFRIDAY = {
   desde: '2026-11-23T00:00:00-05:00',
   hasta: '2026-11-28T23:59:00-05:00',
 };
+// Tema "Previo a Navidad": sin clave guardada el sitio sigue su
+// calendario (1-13 dic); el panel parte de esas mismas fechas.
+const CLAVE_NAVIDAD = 'navidad';
+const VALOR_NAVIDAD = {
+  activo: true,
+  desde: '2026-12-01T00:00:00-05:00',
+  hasta: '2026-12-13T23:59:00-05:00',
+};
+// Prueba local: el sitio guarda estos estados solo en el navegador que
+// abre el enlace (frontend/lib/temaLocal.js del sitio). No toca site_config.
+const TEMAS_PRUEBA = [
+  { id: 'navidad', etiqueta: 'Previo a Navidad' },
+  { id: 'blackfriday', etiqueta: 'Black Friday' },
+  { id: 'cts', etiqueta: 'CTS' },
+  { id: 'cyberwow', etiqueta: 'Cyber Wow' },
+  { id: 'expochina', etiqueta: 'Expo China' },
+];
+const ESTADOS_PRUEBA = [
+  { id: 'x', etiqueta: 'Como en la web' },
+  { id: '1', etiqueta: 'Encendido' },
+  { id: '0', etiqueta: 'Apagado' },
+];
+const SITIO_LOCAL = 'http://localhost:5173';
+const SITIO_PUBLICADO = 'https://www.glperu.com';
+
+function urlPrueba(base, estados) {
+  const valor = TEMAS_PRUEBA.map((t) => `${t.id}:${estados[t.id] || 'x'}`).join(',');
+  return `${base}/?temas_locales=${encodeURIComponent(valor)}`;
+}
+
 const VARIANTES_CYBERWOW = [
   { id: 'expo', etiqueta: 'Cyber Wow (verde + rojizo)', color: '#009000' },
   { id: 'midnight', etiqueta: 'Midnight (verde oscuro)', color: '#02140a' },
@@ -97,12 +127,16 @@ export default function AdminAjustes() {
   const [bfActivo, setBfActivo] = useState(VALOR_BLACKFRIDAY.activo);
   const [bfDesde, setBfDesde] = useState('');
   const [bfHasta, setBfHasta] = useState('');
+  const [navActivo, setNavActivo] = useState(VALOR_NAVIDAD.activo);
+  const [navDesde, setNavDesde] = useState('');
+  const [navHasta, setNavHasta] = useState('');
+  const [prueba, setPrueba] = useState({});
 
   const cargar = useCallback(async () => {
     setCargando(true);
     setError('');
     try {
-      const [halloween, aniversario, cyberwow, expochina, cts, blackfriday] = await Promise.all([
+      const [halloween, aniversario, cyberwow, expochina, cts, blackfriday, navidad] = await Promise.all([
         siteConfigAPI.obtener(CLAVE_HALLOWEEN, accessToken).catch((err) => {
           if (err?.status !== 404) throw err;
           return VALOR_HALLOWEEN;
@@ -127,6 +161,10 @@ export default function AdminAjustes() {
           if (err?.status !== 404) throw err;
           return VALOR_BLACKFRIDAY;
         }),
+        siteConfigAPI.obtener(CLAVE_NAVIDAD, accessToken).catch((err) => {
+          if (err?.status !== 404) throw err;
+          return VALOR_NAVIDAD;
+        }),
       ]);
       setActivo(Boolean(halloween?.activo));
       setVariante(halloween?.variante || VALOR_HALLOWEEN.variante);
@@ -142,6 +180,9 @@ export default function AdminAjustes() {
       setBfActivo(Boolean(blackfriday?.activo));
       setBfDesde(isoALocal(blackfriday?.desde));
       setBfHasta(isoALocal(blackfriday?.hasta));
+      setNavActivo(Boolean(navidad?.activo));
+      setNavDesde(isoALocal(navidad?.desde));
+      setNavHasta(isoALocal(navidad?.hasta));
     } catch (err) {
       setError(err?.message || 'No se pudo leer la configuración de temas');
     } finally {
@@ -174,6 +215,11 @@ export default function AdminAjustes() {
         siteConfigAPI.guardar(
           CLAVE_BLACKFRIDAY,
           { activo: bfActivo, desde: localAIso(bfDesde), hasta: localAIso(bfHasta) },
+          accessToken,
+        ),
+        siteConfigAPI.guardar(
+          CLAVE_NAVIDAD,
+          { activo: navActivo, desde: localAIso(navDesde), hasta: localAIso(navHasta) },
           accessToken,
         ),
       ]);
@@ -527,6 +573,103 @@ export default function AdminAjustes() {
                 )}
                 <Interruptor activo={bfActivo} onChange={() => setBfActivo((actual) => !actual)} />
               </div>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl border border-gray-200 p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-lg bg-[#a3141b] text-[#FFC72C] flex items-center justify-center shrink-0">
+                  <Gift className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="font-semibold text-gray-900">Tema Previo a Navidad</h2>
+                  <p className="text-sm text-gray-500 mt-1 max-w-lg">
+                    Barra superior, portada del home y página /navidad con el sorteo de
+                    cajas navideñas, la bicicleta infantil y las tiendas de Comas y
+                    Salamanca. Encendido, se ve entre las dos fechas (sin fecha de inicio
+                    arranca ya; sin fecha de fin se apaga el 13 de diciembre).
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <label className="flex flex-col text-xs font-medium text-gray-500">
+                  Se activa el
+                  <input
+                    type="datetime-local"
+                    value={navDesde}
+                    onChange={(e) => setNavDesde(e.target.value)}
+                    className="mt-1 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700"
+                  />
+                </label>
+                <label className="flex flex-col text-xs font-medium text-gray-500">
+                  Se desactiva el
+                  <input
+                    type="datetime-local"
+                    value={navHasta}
+                    onChange={(e) => setNavHasta(e.target.value)}
+                    className="mt-1 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700"
+                  />
+                </label>
+                {(navDesde || navHasta) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNavDesde('');
+                      setNavHasta('');
+                    }}
+                    className="text-xs text-gray-500 hover:text-gray-700 underline"
+                  >
+                    Quitar fechas
+                  </button>
+                )}
+                <Interruptor activo={navActivo} onChange={() => setNavActivo((actual) => !actual)} />
+              </div>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl border border-dashed border-gray-300 p-6">
+            <h2 className="font-semibold text-gray-900">Probar en mi navegador</h2>
+            <p className="text-sm text-gray-500 mt-1 max-w-2xl">
+              Enciende o apaga temas solo en tu navegador, sin cambiar lo que ve el público
+              ni usar el botón Guardar. Abre el sitio con el enlace de abajo; allí aparece un
+              aviso "Prueba local" con el botón "Volver a la web" para deshacerlo.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {TEMAS_PRUEBA.map((tema) => (
+                <label key={tema.id} className="flex flex-col text-xs font-medium text-gray-500">
+                  {tema.etiqueta}
+                  <select
+                    value={prueba[tema.id] || 'x'}
+                    onChange={(e) => setPrueba((actual) => ({ ...actual, [tema.id]: e.target.value }))}
+                    className="mt-1 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-700"
+                  >
+                    {ESTADOS_PRUEBA.map((estado) => (
+                      <option key={estado.id} value={estado.id}>
+                        {estado.etiqueta}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <a
+                href={urlPrueba(SITIO_LOCAL, prueba)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-lg bg-gray-900 text-white text-sm font-semibold hover:bg-gray-800"
+              >
+                Abrir sitio local (localhost:5173)
+              </a>
+              <a
+                href={urlPrueba(SITIO_PUBLICADO, prueba)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 text-sm font-semibold hover:bg-gray-50"
+              >
+                Abrir web publicada (solo en mi navegador)
+              </a>
             </div>
           </section>
         </div>

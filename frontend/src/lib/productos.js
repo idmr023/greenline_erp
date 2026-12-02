@@ -8,6 +8,7 @@ import { supabase } from './supabase';
 import { versionarImagen, versionarImagenAltaResolucion } from './images';
 import { normalizeColorName } from './colores';
 import { cacheGet, cacheSet, cacheClear } from './cache';
+import { preventaVigente } from './preventa.js';
 
 const supabaseConfigured = !!(
   import.meta.env.VITE_SUPABASE_URL && import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -136,14 +137,18 @@ function adaptarVista(vista, catalogo = []) {
     presentes.add(key);
   }
 
+  const preventa = preventaVigente(vista.slug);
+
   return {
     id: vista.id,
     nombre: vista.nombre,
     slug: vista.slug || slugify(vista.nombre),
     manual_pdf: vista.manual_pdf || null,
     descripcion: vista.descripcion,
-    precio_original: vista.precio_original,
-    precio_actual: vista.precio_actual,
+    // Preventa vigente: el precio regular de la base pasa a ser el tachado.
+    precio_original: preventa ? vista.precio_actual : vista.precio_original,
+    precio_actual: preventa ? preventa.precio : vista.precio_actual,
+    preventa,
     // Precio por cuotas (categorías con `precio_por_cuotas`, p. ej. scooters):
     // total a pagar en cuotas y valor de cada cuota. NULL = no aplica.
     precio_cuotas: vista.precio_cuotas ?? null,

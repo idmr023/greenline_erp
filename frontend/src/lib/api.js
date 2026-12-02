@@ -479,6 +479,9 @@ export const decisionesAPI = {
   campanas: consultaDecisiones('campanas'),
   tecnico: consultaDecisiones('tecnico'),
   hallazgos: consultaDecisiones('hallazgos'),
+  juego: consultaDecisiones('juego'),
+  // Tablero de campañas en vivo: últimas 48 h (ignora el periodo).
+  enVivo: consultaDecisiones('en-vivo'),
   // Chat "Pregúntale a tus datos": reglas sobre los agregados (sin IA por ahora).
   preguntar: (accessToken, pregunta, { desde, hasta, tiendaId } = {}) => request('/decisiones/preguntar', {
     method: 'POST',
@@ -836,4 +839,40 @@ export const siteConfigAPI = {
       method: 'DELETE',
       headers: authHeaders(accessToken),
     }),
+};
+
+// Operación diaria (/api/operaciones): alertas de stock, plazos del Libro de
+// Reclamaciones, ranking de tiendas, bandeja de leads y checklist de tienda.
+// Cada ruta exige su permiso en el backend (ver greenline/backend/src/routes/operaciones.routes.js).
+const conQuery = (ruta, params = {}) => {
+  const query = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') query.set(k, v);
+  const qs = query.toString();
+  return `${ruta}${qs ? `?${qs}` : ''}`;
+};
+
+export const operacionesAPI = {
+  alertasStock: (accessToken, params) => request(conQuery('/operaciones/alertas-stock', params), { headers: authHeaders(accessToken) }),
+  reclamaciones: (accessToken) => request('/operaciones/reclamaciones', { headers: authHeaders(accessToken) }),
+  ranking: (accessToken, params) => request(conQuery('/operaciones/ranking-tiendas', params), { headers: authHeaders(accessToken) }),
+  leads: (accessToken, params) => request(conQuery('/operaciones/leads', params), { headers: authHeaders(accessToken) }),
+  actualizarLead: (accessToken, tipo, id, cambios) => request(`/operaciones/leads/${tipo}/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(cambios),
+  }),
+  plantillaChecklist: (accessToken) => request('/operaciones/checklist/plantilla', { headers: authHeaders(accessToken) }),
+  checklists: (accessToken, params) => request(conQuery('/operaciones/checklist', params), { headers: authHeaders(accessToken) }),
+  guardarChecklist: (accessToken, datos) => request('/operaciones/checklist', {
+    method: 'POST',
+    headers: authHeaders(accessToken),
+    body: JSON.stringify(datos),
+  }),
+};
+
+// Sprint 6 (/api/reputacion y /api/automatizaciones): solo lectura, permisos
+// reputacion:read y automatizaciones:read en el backend.
+export const automatizacionesAPI = {
+  reputacion: (accessToken, params) => request(conQuery('/reputacion/resumen', params), { headers: authHeaders(accessToken) }),
+  ejecuciones: (accessToken, params) => request(conQuery('/automatizaciones/ejecuciones', params), { headers: authHeaders(accessToken) }),
 };

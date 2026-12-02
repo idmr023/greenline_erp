@@ -31,6 +31,7 @@ export default function SEOHead({
   type = 'website',
   keywords = [],
   jsonLd = [],
+  noindex = false,
 }) {
   const fullTitle = title ? `${title} | ${BRAND.name}` : BRAND.name;
   const canonicalUrl = url ? `${SITE_URL}${url}` : SITE_URL;
@@ -44,6 +45,7 @@ export default function SEOHead({
         <meta name="keywords" content={keywords.join(', ')} />
       )}
       <link rel="canonical" href={canonicalUrl} />
+      {noindex && <meta name="robots" content="noindex, follow" />}
 
       {/* Open Graph */}
       <meta property="og:site_name" content={BRAND.name} />
@@ -116,9 +118,23 @@ export function breadcrumbSchema(items) {
   };
 }
 
-/** Product schema para la página de producto */
-export function productSchema(product) {
+/**
+ * Product schema para la página de producto.
+ * `opiniones`: solo las que se muestran en la misma ficha (regla de Google).
+ * Sin opiniones con nota válida no se publica aggregateRating.
+ */
+export function productSchema(product, opiniones = []) {
   const image = product.imagenes?.find((i) => i.es_principal)?.src || product.imagenes?.[0]?.src;
+  const notas = opiniones.map((o) => Number(o.rating)).filter((n) => Number.isFinite(n) && n >= 1 && n <= 5);
+  const aggregateRating = notas.length > 0
+    ? {
+      '@type': 'AggregateRating',
+      ratingValue: Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 10) / 10,
+      reviewCount: notas.length,
+      bestRating: 5,
+      worstRating: 1,
+    }
+    : undefined;
   return {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -140,6 +156,7 @@ export function productSchema(product) {
       '@type': 'Brand',
       name: BRAND.legalName,
     },
+    ...(aggregateRating && { aggregateRating }),
   };
 }
 

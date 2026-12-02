@@ -19,6 +19,11 @@ import AdminPedidos from './AdminPedidos';
 import AdminBlog from './AdminBlog';
 import AdminMetrics from './AdminMetrics';
 import AdminDecisiones from './AdminDecisiones';
+import AdminOperaciones from './AdminOperaciones';
+import AdminLeads from './AdminLeads';
+import AdminCampanas from './AdminCampanas';
+import AdminReputacion from './AdminReputacion';
+import AdminAutomatizaciones from './AdminAutomatizaciones';
 import AdminDistribuidores from './AdminDistribuidores';
 import AdminContactos from './AdminContactos';
 import AdminReclamaciones from './AdminReclamaciones';
@@ -33,11 +38,16 @@ import AdminBoveda from './AdminBoveda';
 import AdminUsuarios from './AdminUsuarios';
 import AdminRoles from './AdminRoles';
 import AdminAjustes from './AdminAjustes';
-import { LayoutDashboard, Package, Palette, MessageSquareQuote, ShoppingCart, LogOut, ShieldCheck, Lock, Mail, Loader2, Activity, FileText, MapPin, Users, Wrench, SlidersHorizontal, Settings, Car, Award, Calendar, Menu, X, ChevronLeft, ChevronRight, TrendingUp } from '../../lib/icons';
+import { LayoutDashboard, Package, Palette, MessageSquareQuote, ShoppingCart, LogOut, ShieldCheck, Lock, Mail, Loader2, Activity, FileText, MapPin, Users, Wrench, SlidersHorizontal, Settings, Car, Award, Calendar, Menu, X, ChevronLeft, ChevronRight, TrendingUp, Clipboard, Target, Radio, Star, Zap } from '../../lib/icons';
 
 const VIEWS = {
   DASHBOARD: 'dashboard',
   DECISIONES: 'toma-de-decisiones',
+  OPERACIONES: 'operaciones',
+  LEADS: 'leads',
+  CAMPANAS: 'campanas',
+  REPUTACION: 'reputacion',
+  AUTOMATIZACIONES: 'automatizaciones',
   SERVICIO_TECNICO: 'servicio_tecnico',
   SERVICIO_TECNICO_HUB: 'servicio_tecnico_hub',
   PRODUCTOS: 'productos',
@@ -74,6 +84,20 @@ const NAV_ITEMS = [
   // Solo ADMIN y DESARROLLADOR_WEB (menu:decisiones:read); el backend
   // repite la verificación con decisiones:read.
   { key: VIEWS.DECISIONES, label: 'Toma de Decisiones', icon: TrendingUp, perm: 'menu:decisiones' },
+  // Operación diaria (/api/operaciones): alertas de stock, plazos de
+  // reclamos, ranking de tiendas y checklist. Las pestañas se filtran por
+  // permiso dentro de AdminOperaciones; los roles de tienda solo ven el
+  // checklist de su sede.
+  { key: VIEWS.OPERACIONES, label: 'Operaciones', icon: Clipboard, perm: 'menu:operaciones' },
+  // Bandeja de leads: muestra datos de contacto (menu:leads, ADMIN y
+  // DESARROLLADOR_WEB); el backend exige leads:read / leads:write.
+  { key: VIEWS.LEADS, label: 'Leads', icon: Target, perm: 'menu:leads' },
+  // Campañas: tablero en vivo (decisiones:read) y generador de piezas.
+  { key: VIEWS.CAMPANAS, label: 'Campañas', icon: Radio, perm: 'menu:campanas' },
+  // Sprint 6: reputación en redes (reputacion:read) e historial de webhooks
+  // y alertas (automatizaciones:read). Solo ADMIN y DESARROLLADOR_WEB.
+  { key: VIEWS.REPUTACION, label: 'Reputación', icon: Star, perm: 'menu:reputacion' },
+  { key: VIEWS.AUTOMATIZACIONES, label: 'Automatizaciones', icon: Zap, perm: 'menu:automatizaciones' },
   // Servicio Técnico: dashboard Flask embebido con slug fijo. Sin `href` a
   // propósito: se navega con `navigateTo` para no salir del layout con sidebar
   // (un `href` + window.location.href recargaría a una ruta sin sidebar).
@@ -143,6 +167,11 @@ export default function AdminPanel() {
     let candidata = VIEWS.DASHBOARD;
     if (path.includes('/admin/dashboard-embed') && search.includes('servicio-tecnico')) candidata = VIEWS.SERVICIO_TECNICO;
     else if (path.includes('/admin/toma-de-decisiones')) candidata = VIEWS.DECISIONES;
+    else if (path.includes('/admin/operaciones')) candidata = VIEWS.OPERACIONES;
+    else if (path.includes('/admin/leads')) candidata = VIEWS.LEADS;
+    else if (path.includes('/admin/campanas')) candidata = VIEWS.CAMPANAS;
+    else if (path.includes('/admin/reputacion')) candidata = VIEWS.REPUTACION;
+    else if (path.includes('/admin/automatizaciones')) candidata = VIEWS.AUTOMATIZACIONES;
     else if (path.includes('/admin/distribuidores')) candidata = VIEWS.DISTRIBUIDORES;
     else if (path.includes('/admin/blog')) candidata = VIEWS.BLOG;
     else if (path.includes('/admin/productos')) candidata = VIEWS.PRODUCTOS;
@@ -461,6 +490,11 @@ export default function AdminPanel() {
           <AdminDashboardHub onNavigate={navigateTo} />
         )}
         {view === VIEWS.DECISIONES && <AdminDecisiones />}
+        {view === VIEWS.OPERACIONES && <AdminOperaciones />}
+        {view === VIEWS.LEADS && <AdminLeads />}
+        {view === VIEWS.REPUTACION && <AdminReputacion />}
+        {view === VIEWS.AUTOMATIZACIONES && <AdminAutomatizaciones />}
+        {view === VIEWS.CAMPANAS && <AdminCampanas />}
         {view === VIEWS.SERVICIO_TECNICO && (
           <DashboardEmbedded key="servicio-tecnico" slugInicial="servicio-tecnico" />
         )}

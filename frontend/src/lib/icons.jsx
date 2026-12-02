@@ -45,6 +45,11 @@ import {
   faEnvelope,
   faLocationDot,
   faGift,
+  faBicycle,
+  faPause,
+  faLocationCrosshairs,
+  faTrophy,
+  faCalendarCheck,
   faChevronDown,
   faChevronLeft,
   faChevronRight,
@@ -210,6 +215,11 @@ export const FileText = (props) => <Icon icon={faFileLines} {...props} />;
 export const Gauge = (props) => <Icon icon={faGauge} {...props} />;
 export const Ghost = (props) => <Icon icon={faGhost} {...props} />;
 export const Gift = (props) => <Icon icon={faGift} {...props} />;
+export const Bicycle = (props) => <Icon icon={faBicycle} {...props} />;
+export const Pause = (props) => <Icon icon={faPause} {...props} />;
+export const LocateFixed = (props) => <Icon icon={faLocationCrosshairs} {...props} />;
+export const Trophy = (props) => <Icon icon={faTrophy} {...props} />;
+export const CalendarCheck = (props) => <Icon icon={faCalendarCheck} {...props} />;
 export const GraduationCap = (props) => <Icon icon={faGraduationCap} {...props} />;
 export const GripVertical = (props) => <Icon icon={faGripVertical} {...props} />;
 export const HardHat = (props) => <Icon icon={faHardHat} {...props} />;

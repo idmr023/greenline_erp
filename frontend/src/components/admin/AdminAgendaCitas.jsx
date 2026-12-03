@@ -48,6 +48,58 @@ const fmtCorto = (iso) =>
     day: 'numeric', month: 'long', timeZone: 'UTC',
   });
 
+/**
+ * Aforo: cuántas vacantes por día acepta la tienda. Cada cita ocupa el
+ * peso de su motivo (por defecto 1; los pesos se configuran aparte).
+ */
+function AforoTienda({ tiendaId, capacidad, accessToken, onGuardado }) {
+  const [valor, setValor] = useState(String(capacidad ?? ''));
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState(null);
+
+  async function guardar() {
+    const n = Number(valor);
+    if (!Number.isInteger(n) || n < 0 || n > 50) {
+      setMensaje('El aforo debe ser un número entre 0 y 50.');
+      return;
+    }
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      await citasAPI.guardarAforo({ tiendaId, vacantesDia: n }, accessToken);
+      onGuardado();
+    } catch (err) {
+      setMensaje(err?.error || err?.message || 'No se pudo guardar el aforo.');
+      setGuardando(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 mb-4 text-sm">
+      <label className="inline-flex items-center gap-2 text-xs font-semibold text-gray-500">
+        Aforo (vacantes por día)
+        <input
+          type="number"
+          min={0}
+          max={50}
+          value={valor}
+          onChange={(e) => setValor(e.target.value)}
+          className="w-20 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 font-normal"
+        />
+      </label>
+      <button
+        type="button"
+        onClick={guardar}
+        disabled={guardando || valor === String(capacidad)}
+        className="px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+      >
+        {guardando ? 'Guardando…' : 'Guardar aforo'}
+      </button>
+      {mensaje && <span className="text-xs text-red-600">{mensaje}</span>}
+    </div>
+  );
+}
+
 export default function AdminAgendaCitas() {
   const { accessToken, ability, user } = useAuth();
   const puedeEditar = ability.can('update', 'citas');
@@ -206,6 +258,17 @@ export default function AdminAgendaCitas() {
           </label>
         )}
       </div>
+
+      {/* Sin cupo (0) /disponibilidad responde 409: el valor sale del catálogo. */}
+      {puedeEditar && tiendaId && (
+        <AforoTienda
+          key={`${tiendaId}-${disp ? disp.capacidad : tiendaSel?.vacantesDia}`}
+          tiendaId={tiendaId}
+          capacidad={disp ? disp.capacidad : (tiendaSel?.vacantesDia ?? 0)}
+          accessToken={accessToken}
+          onGuardado={cargar}
+        />
+      )}
 
       {/* Estado */}
       {error && (

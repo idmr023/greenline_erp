@@ -861,9 +861,11 @@ useEffect(() => {
       // `categoria`) para que el RLS pueda aplicarla sin descifrar nada.
       // Si el servidor no tiene la columna, no se manda: el selector está
       // oculto, así que `form.rolesVisibles` sería null de todas formas.
+      // `undefined` (no `null`): actualizarItem sólo omite la columna con
+      // undefined; con null la manda y PostgREST falla si no existe.
       const rolesVisibles = rolesVisiblesSoportados
         ? normalizarRolesVisibles(form.rolesVisibles)
-        : null;
+        : undefined;
       try {
         if (editando) {
           const registro = items.find((i) => i.id === editando);

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Lock, Plus, ShieldCheck, Trash2, ArrowLeft } from '../../lib/icons';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Lock, Plus, ShieldCheck, Trash2, ArrowLeft, Pencil } from '../../lib/icons';
 import { useVault } from '../../contexts/VaultContext';
 import { useAuth } from '../../contexts/AuthContext';
 import { useAbility } from '@casl/react';
@@ -167,6 +167,12 @@ export default function AdminBoveda() {
   const [form, setForm] = useState(ITEM_VACIO);
   const [editando, setEditando] = useState(null);
   const [abriendoForm, setAbriendoForm] = useState(false);
+  // El formulario va encima de la lista: al editar un secreto de más abajo
+  // quedaba fuera de la pantalla y parecía que el botón no hacía nada.
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (abriendoForm) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [abriendoForm, editando]);
   const [mensaje, setMensaje] = useState(null);
   /** «Reparar bóveda»: borrado de la propia vacía y sin clave. */
   const [reparando, setReparando] = useState(false);
@@ -2030,7 +2036,7 @@ useEffect(() => {
       </section>
 
       {abriendoForm && (
-        <form onSubmit={alGuardar} className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
+        <form ref={formRef} onSubmit={alGuardar} className="scroll-mt-4 space-y-3 rounded-xl border border-gray-200 bg-white p-4">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-gray-800">
               {editando ? 'Editar secreto' : 'Nuevo secreto'}
@@ -2217,10 +2223,10 @@ useEffect(() => {
                         setEditando(registro.id);
                         setAbriendoForm(true);
                       }}
-                      className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-2 py-1 text-xs font-semibold text-gray-600 hover:bg-gray-50 hover:text-gray-800"
                       title="Editar"
                     >
-                      <ArrowLeft className="h-3.5 w-3.5 rotate-45" />
+                      <Pencil className="h-3.5 w-3.5" /> Editar
                     </button>
                     <button
                       type="button"

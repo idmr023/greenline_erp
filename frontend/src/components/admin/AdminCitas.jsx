@@ -307,8 +307,39 @@ export function ModalCita({ cita, puedeEditar, accessToken, onClose, onUpdated, 
   const [accionando, setAccionando] = useState(false);
   const [error, setError] = useState(null);
   const [aviso, setAviso] = useState(null);
+  const [nuevaFecha, setNuevaFecha] = useState('');
 
   const permitidas = TRANSICIONES[cita.estado] || [];
+  const puedeReasignar = cita.estado === 'pendiente' || cita.estado === 'confirmada';
+
+  // Reasignar: la tienda mueve la cita al primer día con cupo. Queda
+  // confirmada y el cliente recibe un correo con la nueva fecha.
+  async function reasignar() {
+    if (!nuevaFecha || nuevaFecha === cita.fecha) {
+      setError('Elige una fecha distinta a la actual.');
+      return;
+    }
+    if (!window.confirm(`¿Reasignar la cita al ${formatFecha(nuevaFecha)}? El cliente recibirá un correo con la nueva fecha.`)) {
+      return;
+    }
+    setAccionando(true);
+    setError(null);
+    try {
+      const actualizada = await citasAPI.actualizar(
+        cita.id,
+        { fecha: nuevaFecha, ...(cita.estado === 'pendiente' ? { estado: 'confirmada' } : {}) },
+        accessToken,
+      );
+      onUpdated({ ...cita, ...actualizada });
+      setAviso('Cita reasignada. Correo con la nueva fecha encolado.');
+      setNuevaFecha('');
+      onChanged();
+    } catch (err) {
+      setError(err?.error || err?.message || 'No se pudo reasignar la cita.');
+    } finally {
+      setAccionando(false);
+    }
+  }
 
   async function transicion(nuevoEstado) {
     if (nuevoEstado === 'rechazada' && !motivoRechazo.trim()) {
@@ -470,6 +501,27 @@ export function ModalCita({ cita, puedeEditar, accessToken, onClose, onUpdated, 
                     <AlertCircle className="w-3.5 h-3.5" /> Cancelar
                   </BotonEstado>
                 )}
+              </div>
+            </div>
+          )}
+
+          {/* Reasignar fecha */}
+          {puedeEditar && puedeReasignar && (
+            <div className="border-t border-gray-100 pt-4">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Reasignar fecha</p>
+              <p className="text-xs text-gray-500 mb-2">
+                Si ese día no hay espacio, elige el primer día libre: la cita queda confirmada y el cliente recibe un correo con la nueva fecha.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="date"
+                  value={nuevaFecha}
+                  onChange={(e) => setNuevaFecha(e.target.value)}
+                  className="border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+                />
+                <BotonEstado color="gray" disabled={accionando || !nuevaFecha} onClick={reasignar}>
+                  <Calendar className="w-3.5 h-3.5" /> Reasignar
+                </BotonEstado>
               </div>
             </div>
           )}

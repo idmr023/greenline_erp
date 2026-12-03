@@ -541,6 +541,18 @@ export const citasAPI = {
   tiendas: () => request('/citas/tiendas'),
 
   /**
+   * Aforo de la tienda: vacantes por día y, opcionalmente, peso por motivo
+   * ({ "<motivo>": n }; un motivo sin peso ocupa 1 vacante).
+   * @param {{ tiendaId: string, vacantesDia: number, pesos?: Record<string, number> }} payload
+   */
+  guardarAforo: (payload, accessToken) =>
+    request('/citas/aforo', {
+      method: 'PUT',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }),
+
+  /**
    * Vacantes por día de una tienda en un rango (agenda por vacantes).
    * Público: no exige sesión; el servidor limita igualmente la tienda.
    * @param {{ tiendaId: string, desde: string, hasta?: string }} params

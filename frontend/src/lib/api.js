@@ -480,6 +480,8 @@ export const decisionesAPI = {
   tecnico: consultaDecisiones('tecnico'),
   hallazgos: consultaDecisiones('hallazgos'),
   juego: consultaDecisiones('juego'),
+  // Abstenciones del asistente + búsquedas sin resultado (greenline/docs/Ideas/11).
+  sinRespuesta: consultaDecisiones('sin-respuesta'),
   // Tablero de campañas en vivo: últimas 48 h (ignora el periodo).
   enVivo: consultaDecisiones('en-vivo'),
   // Chat "Pregúntale a tus datos": reglas sobre los agregados (sin IA por ahora).

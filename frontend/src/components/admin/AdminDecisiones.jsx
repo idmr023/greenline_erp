@@ -6,7 +6,7 @@ import {
   PERIODOS, formatoDia, formatoPct, formatoSoles, formatoVariacion, hoyLima, rangoDePeriodo, toCsv,
 } from '../../lib/decisiones';
 import {
-  Activity, AlertCircle, AlertTriangle, Cube, Download, Loader2, MapPin, Package, RefreshCw, ShieldCheck,
+  Activity, AlertCircle, AlertTriangle, Cube, Download, HelpCircle, Loader2, MapPin, Package, RefreshCw, ShieldCheck,
   ShoppingCart, Sparkles, Target, TrendingUp,
 } from '../../lib/icons';
 import AdminDecisionesChat from './AdminDecisionesChat';
@@ -24,6 +24,7 @@ const PESTANAS = [
   { id: 'campanas', label: 'Campañas', icon: Target },
   { id: 'tecnico', label: 'Técnico', icon: Activity },
   { id: 'juego', label: 'Juego', icon: Cube },
+  { id: 'sin-respuesta', label: 'Sin respuesta', icon: HelpCircle },
 ];
 
 const DIAS_SEMANA = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
@@ -1057,6 +1058,79 @@ function Juego({ filtros }) {
 }
 
 // ------------------------------------------------------------
+// Lo que el sitio no supo responder (greenline/docs/Ideas/11)
+// ------------------------------------------------------------
+
+const COLUMNAS_SIN_RESPUESTA = [
+  { clave: 'texto', titulo: 'Pregunta o búsqueda' },
+  { clave: 'asistente', titulo: 'Asistente' },
+  { clave: 'buscador', titulo: 'Buscador' },
+  { clave: 'total', titulo: 'Total' },
+  { clave: 'modelos', titulo: 'Modelos' },
+];
+
+function SinRespuesta({ filtros }) {
+  const { datos, cargando, error, reintentar } = useConsulta(decisionesAPI.sinRespuesta, filtros);
+  if (cargando || error) return <Estado cargando={cargando} error={error} onReintentar={reintentar} />;
+
+  const maximo = Math.max(1, ...datos.preguntas.map((p) => p.total));
+  const filasCsv = datos.preguntas.map((p) => ({ ...p, modelos: p.modelos.join(' ') }));
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[11px] text-gray-400">
+        Preguntas en las que el asistente no encontró información publicada y búsquedas de la tienda sin resultados.
+        Texto normalizado, sin datos personales (las que traían uno no se guardan). Todo el sitio: el filtro de tienda no aplica.
+      </p>
+      {!datos.asistenteActivado && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Falta aplicar la migración 20261203120000_asistente_sin_respuesta.sql: por ahora solo se ven las búsquedas.
+        </p>
+      )}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Tarjeta titulo="Abstenciones del asistente" valor={datos.totalAsistente} />
+        <Tarjeta titulo="Búsquedas sin resultado" valor={datos.totalBuscador} />
+        <Tarjeta titulo="Preguntas distintas" valor={datos.distintas} />
+      </div>
+      <Seccion
+        titulo="Qué agregar al contenido"
+        fuente="Resolver con una fila en preguntas_modelo (si hay modelo) o en faq.json, y reindexar el asistente."
+        accion={<BotonCsv nombre="sin-respuesta" filtros={filtros} columnas={COLUMNAS_SIN_RESPUESTA} filas={filasCsv} />}
+      >
+        {datos.preguntas.length === 0 ? <Vacio>Sin preguntas pendientes en este periodo.</Vacio> : (
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+                <th className="py-2 pr-3">Pregunta o búsqueda</th>
+                <th className="py-2 pr-3">Asistente</th>
+                <th className="py-2 pr-3">Buscador</th>
+                <th className="w-1/4 py-2">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.preguntas.map((p) => (
+                <tr key={p.texto} className="border-b border-gray-50 align-top">
+                  <td className="py-2 pr-3">
+                    <p className="font-semibold text-gray-900">{p.texto}</p>
+                    {p.modelos.length > 0 && <p className="text-[11px] text-gray-500">En la ficha de: {p.modelos.join(', ')}</p>}
+                  </td>
+                  <td className="py-2 pr-3">{p.asistente}</td>
+                  <td className="py-2 pr-3">{p.buscador}</td>
+                  <td className="py-2">
+                    <span className="font-semibold text-gray-900">{p.total}</span>
+                    <Barra valor={p.total} maximo={maximo} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Seccion>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
 // Página
 // ------------------------------------------------------------
 
@@ -1088,7 +1162,7 @@ export default function AdminDecisiones() {
   );
 
   const Pestana = {
-    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico, juego: Juego,
+    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico, juego: Juego, 'sin-respuesta': SinRespuesta,
   }[pestana];
   const hoy = hoyLima();
 

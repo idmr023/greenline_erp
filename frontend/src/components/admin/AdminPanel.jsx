@@ -25,6 +25,8 @@ import AdminCampanas from './AdminCampanas';
 import AdminReputacion from './AdminReputacion';
 import AdminAutomatizaciones from './AdminAutomatizaciones';
 import AdminDistribuidores from './AdminDistribuidores';
+import AdminPuntosCarga from './AdminPuntosCarga';
+import AdminGuia from './AdminGuia';
 import AdminContactos from './AdminContactos';
 import AdminReclamaciones from './AdminReclamaciones';
 import AdminCitas from './AdminCitas';
@@ -38,7 +40,7 @@ import AdminBoveda from './AdminBoveda';
 import AdminUsuarios from './AdminUsuarios';
 import AdminRoles from './AdminRoles';
 import AdminAjustes from './AdminAjustes';
-import { LayoutDashboard, Package, Palette, MessageSquareQuote, ShoppingCart, LogOut, ShieldCheck, Lock, Mail, Loader2, Activity, FileText, MapPin, Users, Wrench, SlidersHorizontal, Settings, Car, Award, Calendar, Menu, X, ChevronLeft, ChevronRight, TrendingUp, Clipboard, Target, Radio, Star, Zap } from '../../lib/icons';
+import { LayoutDashboard, Package, Palette, MessageSquareQuote, ShoppingCart, LogOut, ShieldCheck, Lock, Mail, Loader2, Activity, FileText, MapPin, Users, Wrench, SlidersHorizontal, Settings, Car, Award, Calendar, Menu, X, ChevronLeft, ChevronRight, TrendingUp, Clipboard, Target, Radio, Star, Zap, BatteryCharging } from '../../lib/icons';
 
 const VIEWS = {
   DASHBOARD: 'dashboard',
@@ -58,6 +60,8 @@ const VIEWS = {
   METRICAS: 'metricas',
   BLOG: 'blog',
   DISTRIBUIDORES: 'distribuidores',
+  PUNTOS_CARGA: 'puntos-carga',
+  GUIA: 'guia',
   CONTACTOS: 'contactos',
   RECLAMACIONES: 'reclamaciones',
   CITAS: 'citas',
@@ -107,6 +111,9 @@ const NAV_ITEMS = [
   { key: VIEWS.BLOG, label: 'Blog', icon: FileText, perm: 'menu:blog' },
   { key: VIEWS.DISTRIBUIDORES, label: 'Distribuidores', icon: MapPin, perm: 'menu:distribuidores' },
   { key: VIEWS.TESTIMONIOS, label: 'Testimonios', icon: MessageSquareQuote, perm: 'menu:testimonios' },
+  // Sprint 7 F4: puntos de carga de la Guía del dueño (/guia/carga del sitio).
+  { key: VIEWS.GUIA, label: 'Guía del dueño', icon: FileText, perm: 'menu:guia' },
+  { key: VIEWS.PUNTOS_CARGA, label: 'Puntos de carga', icon: BatteryCharging, perm: 'menu:puntos-carga' },
   { key: VIEWS.PEDIDOS, label: 'Pedidos', icon: ShoppingCart, perm: 'menu:pedidos' },
   { key: VIEWS.CONTACTOS, label: 'Contactos', icon: Mail, perm: 'menu:contactos' },
   { key: VIEWS.RECLAMACIONES, label: 'Reclamaciones', icon: FileText, perm: 'menu:reclamaciones' },
@@ -177,6 +184,8 @@ export default function AdminPanel() {
     else if (path.includes('/admin/productos')) candidata = VIEWS.PRODUCTOS;
     else if (path.includes('/admin/colores')) candidata = VIEWS.COLORES;
     else if (path.includes('/admin/testimonios')) candidata = VIEWS.TESTIMONIOS;
+    else if (path.includes('/admin/puntos-carga')) candidata = VIEWS.PUNTOS_CARGA;
+    else if (path.includes('/admin/guia')) candidata = VIEWS.GUIA;
     else if (path.includes('/admin/pedidos')) candidata = VIEWS.PEDIDOS;
     else if (path.includes('/admin/contactos')) candidata = VIEWS.CONTACTOS;
     else if (path.includes('/admin/reclamaciones')) candidata = VIEWS.RECLAMACIONES;
@@ -515,6 +524,8 @@ export default function AdminPanel() {
         {view === VIEWS.BLOG && <AdminBlog />}
         {view === VIEWS.DISTRIBUIDORES && <AdminDistribuidores />}
         {view === VIEWS.TESTIMONIOS && <AdminTestimonios />}
+        {view === VIEWS.PUNTOS_CARGA && <AdminPuntosCarga />}
+        {view === VIEWS.GUIA && <AdminGuia />}
         {view === VIEWS.PEDIDOS && <AdminPedidos />}
         {view === VIEWS.CONTACTOS && <AdminContactos />}
         {view === VIEWS.RECLAMACIONES && <AdminReclamaciones />}

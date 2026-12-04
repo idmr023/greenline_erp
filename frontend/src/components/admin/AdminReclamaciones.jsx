@@ -4,6 +4,32 @@ import { RefreshCw, Eye, Mail } from '../../lib/icons';
 import { reclamacionesAPI } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 
+function urlsEvidencias(json) {
+  try {
+    const lista = JSON.parse(json || '[]');
+    return Array.isArray(lista) ? lista.map(reclamacionesAPI.urlEvidencia).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
+}
+
+function Evidencias({ reclamo }) {
+  const urls = urlsEvidencias(reclamo.imagenes_adjuntas);
+  if (!urls.length) return null;
+  return (
+    <div>
+      <p className="text-xs text-gray-500 font-semibold uppercase mb-1">Evidencias ({urls.length})</p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+        {urls.map((url, i) => (
+          <a key={url} href={url} target="_blank" rel="noopener noreferrer">
+            <img src={url} alt={`Evidencia ${i + 1}`} loading="lazy" className="w-full h-32 object-cover rounded-lg border border-gray-200" />
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function AdminReclamaciones() {
   const { accessToken } = useAuth();
   const [items, setItems] = useState([]);
@@ -243,6 +269,8 @@ export default function AdminReclamaciones() {
                   <p className="text-gray-900 bg-gray-50 p-3 rounded-lg whitespace-pre-wrap">{selected.observaciones}</p>
                 </div>
               )}
+
+              <Evidencias reclamo={selected} />
 
               <div className="flex items-center justify-between gap-2 flex-wrap pt-4 border-t border-gray-100">
                 <div className="min-w-0">

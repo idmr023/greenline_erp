@@ -452,6 +452,12 @@ export const reclamacionesAPI = {
       headers: authHeaders(accessToken),
       body: JSON.stringify(payload),
     }),
+  // Fotos del reclamo: las sirve el backend desde el bucket privado.
+  // Acepta la referencia nueva (reclamaciones/<uuid>.webp) y URLs antiguas.
+  urlEvidencia: (ref) => {
+    const archivo = String(ref || '').match(/([0-9a-f-]{36}\.webp)$/)?.[1];
+    return archivo ? `${API_URL}/reclamaciones/evidencias/${archivo}` : null;
+  },
 };
 
 export const metricsAPI = {
@@ -480,6 +486,8 @@ export const decisionesAPI = {
   tecnico: consultaDecisiones('tecnico'),
   hallazgos: consultaDecisiones('hallazgos'),
   juego: consultaDecisiones('juego'),
+  // Embudo web (Sprint 5, F2): eventos_web + busquedas_log.
+  embudo: consultaDecisiones('embudo'),
   // Abstenciones del asistente + búsquedas sin resultado (greenline/docs/Ideas/11).
   sinRespuesta: consultaDecisiones('sin-respuesta'),
   // Tablero de campañas en vivo: últimas 48 h (ignora el periodo).

@@ -225,8 +225,12 @@ export default function AdminAgendaCitas() {
           </span>
           <button
             type="button"
-            onClick={() => setSemana((s) => Math.min(sumarDias(s, 7), MAX_SEMANA))}
-            disabled={semana >= MAX_SEMANA}
+            onClick={() => setSemana((s) => {
+              // ISO 'AAAA-MM-DD' compara bien como string; Math.min daría NaN.
+              const sig = sumarDias(s, 7);
+              return sig > MAX_SEMANA ? s : sig;
+            })}
+            disabled={sumarDias(semana, 7) > MAX_SEMANA}
             className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             Semana siguiente <ChevronRight className="w-4 h-4" />

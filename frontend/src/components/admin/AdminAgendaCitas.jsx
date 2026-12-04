@@ -28,6 +28,8 @@ const MOTIVOS_CITA = [
   'Cambio de repuesto',
   'Reparación eléctrica',
 ];
+// Espejo de MOTIVO_REVISION_GRATUITA: el POST exige `fechaCompra` (boleta).
+const MOTIVO_REVISION_GRATUITA = 'Revisión general';
 
 const DOW_LABEL = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 
@@ -396,8 +398,10 @@ function ModalNuevaCita({ fecha, tiendaId, onClose, onCreada }) {
     vehiculo: '',
     placa: '',
     servicio: MOTIVOS_CITA[0],
+    fechaCompra: '',
     notas: '',
   });
+  const esRevisionGratuita = f.servicio === MOTIVO_REVISION_GRATUITA;
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState(null);
 
@@ -411,6 +415,10 @@ function ModalNuevaCita({ fecha, tiendaId, onClose, onCreada }) {
       setError('Nombre, correo, teléfono y vehículo son obligatorios.');
       return;
     }
+    if (esRevisionGratuita && !f.fechaCompra) {
+      setError('La revisión general gratuita requiere la fecha de compra de la boleta.');
+      return;
+    }
     setGuardando(true);
     setError(null);
     try {
@@ -421,6 +429,7 @@ function ModalNuevaCita({ fecha, tiendaId, onClose, onCreada }) {
         vehiculo: f.vehiculo.trim(),
         placa: f.placa.trim(),
         servicio: f.servicio,
+        ...(esRevisionGratuita ? { fechaCompra: f.fechaCompra } : {}),
         notas: f.notas.trim(),
         tiendaId,
         fecha,
@@ -495,6 +504,18 @@ function ModalNuevaCita({ fecha, tiendaId, onClose, onCreada }) {
                 ))}
               </select>
             </label>
+            {esRevisionGratuita && (
+              <label className="text-xs font-semibold text-gray-600">
+                Fecha de compra (boleta) *
+                <input
+                  type="date"
+                  value={f.fechaCompra}
+                  onChange={set('fechaCompra')}
+                  max={hoyISO()}
+                  className={`${inputCls} mt-1`}
+                />
+              </label>
+            )}
           </div>
 
           <label className="text-xs font-semibold text-gray-600 block">

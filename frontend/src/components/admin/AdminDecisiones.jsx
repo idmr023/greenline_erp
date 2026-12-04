@@ -23,6 +23,7 @@ const PESTANAS = [
   { id: 'inventario', label: 'Inventario', icon: Package },
   { id: 'campanas', label: 'Campañas', icon: Target },
   { id: 'tecnico', label: 'Técnico', icon: Activity },
+  { id: 'embudo', label: 'Embudo web', icon: TrendingUp },
   { id: 'juego', label: 'Juego', icon: Cube },
   { id: 'sin-respuesta', label: 'Sin respuesta', icon: HelpCircle },
 ];
@@ -840,6 +841,179 @@ function Tecnico({ filtros }) {
 }
 
 // ------------------------------------------------------------
+// Embudo web (Sprint 5, F2: M-03, M-04, M-05)
+// ------------------------------------------------------------
+
+// eventos_web recibe datos desde esta fecha; antes, el embudo sale en cero.
+const INICIO_EVENTOS = '2026-11-23';
+const PASOS_EMBUDO = {
+  vista_producto: 'Vieron un producto',
+  agregar_carrito: 'Agregaron al carrito',
+  checkout_inicio: 'Iniciaron checkout',
+  pedido_enviado: 'Enviaron pedido',
+};
+
+function GraficoEmbudo({ pasos }) {
+  const maximo = Math.max(1, pasos[0].sesiones);
+  return (
+    <ul className="space-y-3">
+      {pasos.map((p, i) => {
+        const pct = Math.max(p.sesiones > 0 ? 2 : 0, Math.round((p.sesiones / maximo) * 100));
+        const caida = i > 0 && p.tasaPasoAnterior != null ? 1 - p.tasaPasoAnterior : null;
+        return (
+          <li key={p.evento}>
+            <div className="mb-1 flex flex-wrap justify-between gap-2 text-sm">
+              <span className="text-gray-800">{PASOS_EMBUDO[p.evento]}</span>
+              <span className="font-semibold text-gray-900">
+                {p.sesiones}
+                {i > 0 && (
+                  <span className="ml-1.5 text-xs font-normal text-gray-500">
+                    {formatoPct(p.tasaPasoAnterior)} del paso anterior · {formatoPct(p.tasaDesdeInicio)} del inicio
+                  </span>
+                )}
+              </span>
+            </div>
+            <div className="flex h-7 w-full justify-center rounded bg-gray-50">
+              <div className="h-full rounded bg-brand" style={{ width: `${pct}%`, opacity: 1 - i * 0.18 }} title={`${p.eventos} eventos`} />
+            </div>
+            {caida != null && caida > 0 && (
+              <p className="mt-0.5 text-right text-[11px] text-red-600">se pierde el {formatoPct(caida)}</p>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Embudo({ filtros }) {
+  const { datos, cargando, error, reintentar } = useConsulta(decisionesAPI.embudo, filtros);
+  if (cargando || error) return <Estado cargando={cargando} error={error} onReintentar={reintentar} />;
+  if (!datos.eventosActivado) {
+    return <Vacio>Aún no se registran eventos web: falta aplicar la migración 20261120100000_eventos_web.sql.</Vacio>;
+  }
+
+  const pasos = datos.embudo;
+  const inicio = pasos[0].sesiones;
+  const pedidos = pasos[pasos.length - 1].sesiones;
+  const b = datos.busquedas;
+  const vistos = datos.vistosFrentePedidos;
+  const maxVistas = Math.max(1, ...vistos.map((v) => v.vistas));
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[11px] text-gray-400">
+        Sesiones únicas del navegador (sin datos personales) de todo el sitio, sin bots. El filtro de tienda solo aplica a las unidades pedidas.
+      </p>
+      {filtros.desde < INICIO_EVENTOS && (
+        <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          Los eventos web se registran desde el {formatoDia(INICIO_EVENTOS)}/2026: los días anteriores del periodo no tienen datos y bajan los totales.
+        </p>
+      )}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Tarjeta titulo="Sesiones que vieron un producto" valor={inicio} />
+        <Tarjeta titulo="Sesiones con pedido" valor={pedidos} detalle={<span className="text-xs text-gray-500">Conversión {formatoPct(pasos[3].tasaDesdeInicio)}</span>} />
+        <Tarjeta
+          titulo="Búsquedas"
+          valor={b.activado ? b.total : '-'}
+          detalle={<span className="text-xs text-gray-500">{b.activado ? `${b.sinResultados} sin resultado` : 'busquedas_log no existe aún'}</span>}
+        />
+        <Tarjeta titulo="Sin resultado" valor={formatoPct(b.tasaSinResultados)} alerta={b.tasaSinResultados > 0.2} />
+      </div>
+
+      <Seccion
+        titulo="Embudo de compra"
+        fuente="Vista de producto -> carrito -> checkout -> pedido · sesiones únicas por paso"
+        accion={(
+          <BotonCsv
+            nombre="embudo"
+            filtros={filtros}
+            columnas={[
+              { clave: 'evento', titulo: 'Paso' },
+              { clave: 'sesiones', titulo: 'Sesiones' },
+              { clave: 'eventos', titulo: 'Eventos' },
+              { clave: 'tasaPasoAnterior', titulo: 'Tasa paso anterior' },
+              { clave: 'tasaDesdeInicio', titulo: 'Tasa desde inicio' },
+            ]}
+            filas={pasos}
+          />
+        )}
+      >
+        {inicio === 0 ? <Vacio>Sin vistas de producto en este periodo.</Vacio> : <GraficoEmbudo pasos={pasos} />}
+      </Seccion>
+
+      <Seccion
+        titulo="Vistos frente a pedidos"
+        fuente="Los 20 modelos más vistos y sus unidades pedidas · unidades por cada 100 sesiones que lo vieron"
+        accion={(
+          <BotonCsv
+            nombre="vistos-vs-pedidos"
+            filtros={filtros}
+            columnas={[
+              { clave: 'slug', titulo: 'Modelo' },
+              { clave: 'vistas', titulo: 'Vistas' },
+              { clave: 'sesiones', titulo: 'Sesiones' },
+              { clave: 'unidades', titulo: 'Unidades pedidas' },
+              { clave: 'unidadesPor100', titulo: 'Unidades por 100 sesiones' },
+            ]}
+            filas={vistos}
+          />
+        )}
+      >
+        {vistos.length === 0 ? <Vacio>Sin vistas de producto en este periodo.</Vacio> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-gray-100 text-left text-xs uppercase tracking-wide text-gray-500">
+                  <th className="py-2 pr-3">Modelo</th>
+                  <th className="w-1/3 py-2 pr-3">Vistas</th>
+                  <th className="py-2 pr-3">Sesiones</th>
+                  <th className="py-2 pr-3">Unidades</th>
+                  <th className="py-2">Por 100 sesiones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {vistos.map((v) => (
+                  <tr key={v.slug} className={`border-b border-gray-50 ${v.unidades === 0 ? 'bg-amber-50/60' : ''}`}>
+                    <td className="py-2 pr-3 font-semibold text-gray-900">{v.nombre || nombreModelo(v.slug)}</td>
+                    <td className="py-2 pr-3">
+                      <span className="text-gray-900">{v.vistas}</span>
+                      <Barra valor={v.vistas} maximo={maxVistas} />
+                    </td>
+                    <td className="py-2 pr-3">{v.sesiones}</td>
+                    <td className="py-2 pr-3">{v.unidades}</td>
+                    <td className="py-2 font-semibold">{v.unidadesPor100 ?? '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className="mt-3 text-[11px] text-gray-400">
+          Resaltados: modelos con interés y sin pedidos en el periodo (revisar precio, ficha o stock).
+        </p>
+      </Seccion>
+
+      {b.activado && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Seccion titulo="Búsquedas sin resultado" fuente="Lo que buscan y el catálogo no encuentra (texto normalizado)">
+            <Ranking
+              filas={b.sinResultadosFrecuentes.map((x) => ({ consulta: x.consulta, total: x.veces }))}
+              clave="consulta"
+              vacio="Todas las búsquedas encontraron resultados."
+              color="bg-red-400"
+            />
+          </Seccion>
+          <Seccion titulo="Búsquedas más frecuentes">
+            <Ranking filas={b.masFrecuentes.map((x) => ({ consulta: x.consulta, total: x.veces }))} clave="consulta" />
+          </Seccion>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ------------------------------------------------------------
 // Juego "Arma tu GreenLine" (greenline/docs/Ideas/01)
 // ------------------------------------------------------------
 
@@ -1162,7 +1336,7 @@ export default function AdminDecisiones() {
   );
 
   const Pestana = {
-    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico, juego: Juego, 'sin-respuesta': SinRespuesta,
+    demanda: Demanda, zonas: Zonas, postventa: Postventa, inventario: Inventario, campanas: Campanas, tecnico: Tecnico, embudo: Embudo, juego: Juego, 'sin-respuesta': SinRespuesta,
   }[pestana];
   const hoy = hoyLima();
 

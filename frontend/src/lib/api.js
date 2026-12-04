@@ -549,8 +549,8 @@ export const citasAPI = {
   tiendas: () => request('/citas/tiendas'),
 
   /**
-   * Aforo de la tienda: vacantes por día y, opcionalmente, peso por motivo
-   * ({ "<motivo>": n }; un motivo sin peso ocupa 1 vacante).
+   * Aforo de la tienda: vacantes por día y, opcionalmente, días laborables
+   * que ocupa cada motivo ({ "<motivo>": n }). Sólo con `citas:aforo:aprobar`.
    * @param {{ tiendaId: string, vacantesDia: number, pesos?: Record<string, number> }} payload
    */
   guardarAforo: (payload, accessToken) =>
@@ -558,6 +558,44 @@ export const citasAPI = {
       method: 'PUT',
       headers: authHeaders(accessToken),
       body: JSON.stringify(payload),
+    }),
+
+  /** Solicitudes de aforo (las de su tienda o todas). @param {{ estado?: string, tiendaId?: string }} params */
+  solicitudesAforo: (params = {}, accessToken) => {
+    const q = new URLSearchParams();
+    Object.entries(params).forEach(([clave, valor]) => {
+      if (valor) q.set(clave, String(valor));
+    });
+    const sufijo = q.toString() ? `?${q.toString()}` : '';
+    return request(`/citas/aforo/solicitudes${sufijo}`, { headers: authHeaders(accessToken) });
+  },
+
+  /** La tienda pide otro cupo diario. @param {{ tiendaId: string, vacantesDia: number, motivo?: string }} payload */
+  solicitarAforo: (payload, accessToken) =>
+    request('/citas/aforo/solicitudes', {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }),
+
+  /** Aprueba o rechaza una solicitud de aforo. */
+  resolverAforo: (id, { aprobar, comentario }, accessToken) =>
+    request(`/citas/aforo/solicitudes/${encodeURIComponent(id)}/resolver`, {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify({ aprobar, ...(comentario ? { comentario } : {}) }),
+    }),
+
+  /** Feriados del año y las tiendas que trabajan cada uno. */
+  feriados: (anio, accessToken) =>
+    request(`/citas/feriados?anio=${encodeURIComponent(anio)}`, { headers: authHeaders(accessToken) }),
+
+  /** Fija en qué tiendas se trabaja un feriado ([] = en ninguna). Sólo con `citas:aforo:aprobar`. */
+  guardarFeriado: ({ fecha, tiendaIds }, accessToken) =>
+    request('/citas/feriados', {
+      method: 'PUT',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify({ fecha, tiendaIds }),
     }),
 
   /**

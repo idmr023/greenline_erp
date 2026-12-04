@@ -27,6 +27,7 @@ const MOTIVOS_CITA = [
   'Diagnóstico de la batería',
   'Cambio de repuesto',
   'Reparación eléctrica',
+  'Revisión por choque',
 ];
 // Espejo de MOTIVO_REVISION_GRATUITA: el POST exige `fechaCompra` (boleta).
 const MOTIVO_REVISION_GRATUITA = 'Revisión general';
@@ -51,29 +52,58 @@ const fmtCorto = (iso) =>
   });
 
 /**
- * Aforo: cuántas vacantes por día acepta la tienda. Cada cita ocupa el
- * peso de su motivo (por defecto 1; los pesos se configuran aparte).
+ * Aforo: cuántas vacantes por día acepta la tienda. Cada cita ocupa 1
+ * vacante en cada uno de los días laborables de su motivo (peso).
+ * Quien aprueba aforos (`citas:aforo:aprobar`, Jefe de almacén) lo guarda
+ * directo; la tienda envía una solicitud que queda pendiente.
  */
-function AforoTienda({ tiendaId, capacidad, accessToken, onGuardado }) {
+function AforoTienda({ tiendaId, capacidad, accessToken, puedeAprobar, onGuardado }) {
   const [valor, setValor] = useState(String(capacidad ?? ''));
+  const [motivo, setMotivo] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState(null);
+  const [pendiente, setPendiente] = useState(null);
+
+  useEffect(() => {
+    if (puedeAprobar) return undefined;
+    let cancelado = false;
+    citasAPI.solicitudesAforo({ estado: 'pendiente', tiendaId }, accessToken)
+      .then((d) => { if (!cancelado) setPendiente((d.solicitudes || [])[0] || null); })
+      .catch(() => { if (!cancelado) setPendiente(null); });
+    return () => { cancelado = true; };
+  }, [tiendaId, accessToken, puedeAprobar]);
 
   async function guardar() {
     const n = Number(valor);
     if (!Number.isInteger(n) || n < 0 || n > 50) {
-      setMensaje('El aforo debe ser un número entre 0 y 50.');
+      setMensaje({ error: true, texto: 'El aforo debe ser un número entre 0 y 50.' });
       return;
     }
     setGuardando(true);
     setMensaje(null);
     try {
-      await citasAPI.guardarAforo({ tiendaId, vacantesDia: n }, accessToken);
-      onGuardado();
+      if (puedeAprobar) {
+        await citasAPI.guardarAforo({ tiendaId, vacantesDia: n }, accessToken);
+        onGuardado();
+        return;
+      }
+      const s = await citasAPI.solicitarAforo({ tiendaId, vacantesDia: n, motivo: motivo.trim() || undefined }, accessToken);
+      setPendiente(s);
+      setMensaje({ error: false, texto: 'Solicitud enviada. El Jefe de almacén debe aprobarla.' });
     } catch (err) {
-      setMensaje(err?.error || err?.message || 'No se pudo guardar el aforo.');
-      setGuardando(false);
+      setMensaje({ error: true, texto: err?.error || err?.message || 'No se pudo guardar el aforo.' });
     }
+    setGuardando(false);
+  }
+
+  if (pendiente) {
+    return (
+      <div className="mb-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">
+        Aforo actual: {capacidad} por día. Solicitud pendiente de aprobación: {pendiente.vacantesNuevas} por día
+        {pendiente.motivo ? ` (${pendiente.motivo})` : ''}.
+        {mensaje && !mensaje.error && <span className="block text-xs mt-1">{mensaje.texto}</span>}
+      </div>
+    );
   }
 
   return (
@@ -89,22 +119,214 @@ function AforoTienda({ tiendaId, capacidad, accessToken, onGuardado }) {
           className="w-20 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 font-normal"
         />
       </label>
+      {!puedeAprobar && (
+        <input
+          type="text"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          maxLength={500}
+          placeholder="Motivo (opcional)"
+          className="w-56 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+        />
+      )}
       <button
         type="button"
         onClick={guardar}
         disabled={guardando || valor === String(capacidad)}
         className="px-3 py-2 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-40"
       >
-        {guardando ? 'Guardando…' : 'Guardar aforo'}
+        {guardando ? 'Enviando…' : puedeAprobar ? 'Guardar aforo' : 'Solicitar cambio de aforo'}
       </button>
-      {mensaje && <span className="text-xs text-red-600">{mensaje}</span>}
+      {mensaje && <span className={`text-xs ${mensaje.error ? 'text-red-600' : 'text-emerald-700'}`}>{mensaje.texto}</span>}
     </div>
+  );
+}
+
+/** Solicitudes de aforo pendientes de todas las tiendas (sólo quien aprueba). */
+function SolicitudesAforo({ accessToken, onResuelta }) {
+  const [solicitudes, setSolicitudes] = useState([]);
+  const [error, setError] = useState(null);
+  const [procesando, setProcesando] = useState(null);
+
+  const cargar = useCallback(() => {
+    citasAPI.solicitudesAforo({ estado: 'pendiente' }, accessToken)
+      .then((d) => setSolicitudes(d.solicitudes || []))
+      .catch((err) => setError(err?.error || err?.message || 'No se pudieron cargar las solicitudes de aforo.'));
+  }, [accessToken]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  async function resolver(s, aprobar) {
+    let comentario;
+    if (!aprobar) {
+      comentario = window.prompt('Motivo del rechazo (opcional):') ?? null;
+      if (comentario === null) return;
+    }
+    setProcesando(s.id);
+    setError(null);
+    try {
+      await citasAPI.resolverAforo(s.id, { aprobar, comentario }, accessToken);
+      cargar();
+      if (aprobar) onResuelta();
+    } catch (err) {
+      setError(err?.error || err?.message || 'No se pudo resolver la solicitud.');
+    }
+    setProcesando(null);
+  }
+
+  if (solicitudes.length === 0 && !error) return null;
+
+  return (
+    <div className="mb-4 bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm">
+      <p className="font-semibold text-amber-900 mb-2">Solicitudes de aforo por aprobar</p>
+      {error && <p className="text-xs text-red-600 mb-2">{error}</p>}
+      <ul className="space-y-2">
+        {solicitudes.map((s) => (
+          <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-amber-100 px-3 py-2">
+            <span className="text-gray-700">
+              <strong>{s.tienda?.name || 'Tienda'}</strong>: de {s.vacantesActual} a {s.vacantesNuevas} vacantes por día
+              {s.motivo ? <span className="text-gray-500"> · {s.motivo}</span> : null}
+            </span>
+            <span className="flex gap-2">
+              <button
+                type="button"
+                disabled={procesando === s.id}
+                onClick={() => resolver(s, true)}
+                className="px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+              >
+                Aprobar
+              </button>
+              <button
+                type="button"
+                disabled={procesando === s.id}
+                onClick={() => resolver(s, false)}
+                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Rechazar
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const fmtFeriado = (iso) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString('es-PE', {
+    weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+
+/**
+ * Feriados que se trabajan (sólo `citas:aforo:aprobar`, Jefe de almacén):
+ * por defecto un feriado cierra la agenda; aquí se activa en todas las
+ * tiendas o sólo en algunas. Se muestran los feriados desde hoy.
+ */
+function FeriadosTiendas({ tiendas, accessToken, onGuardado }) {
+  const hoy = hoyISO();
+  const anio = Number(hoy.slice(0, 4));
+  const [feriados, setFeriados] = useState([]); // [{ fecha, tiendaIds }]
+  const [editando, setEditando] = useState({}); // fecha -> Set de tiendaIds
+  const [guardando, setGuardando] = useState(null);
+  const [mensaje, setMensaje] = useState(null);
+
+  const cargar = useCallback(() => {
+    Promise.all([citasAPI.feriados(anio, accessToken), citasAPI.feriados(anio + 1, accessToken)])
+      .then(([a, b]) => {
+        const lista = [...(a.feriados || []), ...(b.feriados || [])].filter((f) => f.fecha >= hoy);
+        setFeriados(lista);
+        setEditando(Object.fromEntries(lista.map((f) => [f.fecha, new Set(f.tiendaIds)])));
+      })
+      .catch((err) => setMensaje({ error: true, texto: err?.error || err?.message || 'No se pudieron cargar los feriados.' }));
+  }, [anio, hoy, accessToken]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  function alternar(fecha, tiendaId) {
+    setEditando((e) => {
+      const s = new Set(e[fecha]);
+      if (s.has(tiendaId)) s.delete(tiendaId); else s.add(tiendaId);
+      return { ...e, [fecha]: s };
+    });
+  }
+
+  function todas(fecha, marcar) {
+    setEditando((e) => ({ ...e, [fecha]: new Set(marcar ? tiendas.map((t) => t.id) : []) }));
+  }
+
+  async function guardar(fecha) {
+    setGuardando(fecha);
+    setMensaje(null);
+    try {
+      await citasAPI.guardarFeriado({ fecha, tiendaIds: [...editando[fecha]] }, accessToken);
+      setMensaje({ error: false, texto: `Feriado del ${fmtCorto(fecha)} guardado.` });
+      cargar();
+      onGuardado();
+    } catch (err) {
+      setMensaje({ error: true, texto: err?.error || err?.message || 'No se pudo guardar el feriado.' });
+    }
+    setGuardando(null);
+  }
+
+  const original = (fecha) => feriados.find((f) => f.fecha === fecha)?.tiendaIds || [];
+  const cambiado = (fecha) => {
+    const o = original(fecha);
+    const e = editando[fecha] || new Set();
+    return o.length !== e.size || o.some((id) => !e.has(id));
+  };
+
+  return (
+    <details className="mb-4 bg-white border border-gray-200 rounded-xl p-4 text-sm">
+      <summary className="cursor-pointer font-semibold text-gray-800">
+        Feriados que se trabajan
+        <span className="font-normal text-gray-500"> · por defecto la agenda cierra en feriado; marca las tiendas que atenderán</span>
+      </summary>
+      {mensaje && (
+        <p className={`text-xs mt-3 ${mensaje.error ? 'text-red-600' : 'text-emerald-700'}`}>{mensaje.texto}</p>
+      )}
+      <ul className="mt-3 space-y-3">
+        {feriados.map((f) => {
+          const sel = editando[f.fecha] || new Set();
+          const todasMarcadas = tiendas.length > 0 && tiendas.every((t) => sel.has(t.id));
+          return (
+            <li key={f.fecha} className="border border-gray-100 rounded-lg p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span className="font-semibold text-gray-800 capitalize">{fmtFeriado(f.fecha)}</span>
+                <span className="flex items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-gray-600">
+                    <input type="checkbox" checked={todasMarcadas} onChange={(e) => todas(f.fecha, e.target.checked)} />
+                    Todas las tiendas
+                  </label>
+                  <button
+                    type="button"
+                    disabled={!cambiado(f.fecha) || guardando === f.fecha}
+                    onClick={() => guardar(f.fecha)}
+                    className="px-3 py-1.5 rounded-lg bg-brand text-white text-xs font-semibold hover:opacity-90 disabled:opacity-40"
+                  >
+                    {guardando === f.fecha ? 'Guardando…' : 'Guardar'}
+                  </button>
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {tiendas.map((t) => (
+                  <label key={t.id} className="inline-flex items-center gap-1.5 text-xs text-gray-700">
+                    <input type="checkbox" checked={sel.has(t.id)} onChange={() => alternar(f.fecha, t.id)} />
+                    {t.name}
+                  </label>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 
 export default function AdminAgendaCitas() {
   const { accessToken, ability, user } = useAuth();
   const puedeEditar = ability.can('update', 'citas');
+  const puedeAprobarAforo = ability.can('aprobar', 'citas:aforo');
   // Alcance por tienda (users.store_id → greenline_stores.id). Sólo los
   // roles globales (sin tienda asignada) ven el selector de tiendas.
   const tiendaPropia = user?.storeId || '';
@@ -265,6 +487,20 @@ export default function AdminAgendaCitas() {
         )}
       </div>
 
+      {puedeAprobarAforo && (
+        <SolicitudesAforo
+          accessToken={accessToken}
+          onResuelta={() => {
+            citasAPI.tiendas().then((d) => setTiendas(d.tiendas || [])).catch(() => {});
+            cargar();
+          }}
+        />
+      )}
+
+      {puedeAprobarAforo && tiendas.length > 0 && (
+        <FeriadosTiendas tiendas={tiendas} accessToken={accessToken} onGuardado={cargar} />
+      )}
+
       {/* Sin cupo (0) /disponibilidad responde 409: el valor sale del catálogo. */}
       {puedeEditar && tiendaId && (
         <AforoTienda
@@ -272,6 +508,7 @@ export default function AdminAgendaCitas() {
           tiendaId={tiendaId}
           capacidad={disp ? disp.capacidad : (tiendaSel?.vacantesDia ?? 0)}
           accessToken={accessToken}
+          puedeAprobar={puedeAprobarAforo}
           onGuardado={cargar}
         />
       )}
@@ -316,7 +553,7 @@ export default function AdminAgendaCitas() {
                         !d.atiende ? 'text-gray-400' : d.libres > 0 ? 'text-emerald-600' : 'text-red-500'
                       }`}
                     >
-                      {!d.atiende ? 'No atiende' : `${d.libres} de ${d.capacidad} libres`}
+                      {!d.atiende ? 'No atiende' : d.feriado ? 'Feriado' : `${d.feriadoHabilitado ? 'Feriado · ' : ''}${d.libres} de ${d.capacidad} libres`}
                     </p>
                   </div>
 

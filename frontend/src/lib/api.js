@@ -586,6 +586,27 @@ export const citasAPI = {
       body: JSON.stringify({ aprobar, ...(comentario ? { comentario } : {}) }),
     }),
 
+  /** Aforos temporales vigentes (un día o un rango). @param {{ tiendaId?: string }} params */
+  aforosFechas: ({ tiendaId } = {}, accessToken) =>
+    request(`/citas/aforo/fechas${tiendaId ? `?tiendaId=${encodeURIComponent(tiendaId)}` : ''}`, {
+      headers: authHeaders(accessToken),
+    }),
+
+  /** Fija un aforo temporal. Sólo con `citas:aforo:aprobar` (la tienda usa solicitarAforo con desde/hasta). */
+  crearAforoFecha: (payload, accessToken) =>
+    request('/citas/aforo/fechas', {
+      method: 'POST',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify(payload),
+    }),
+
+  /** Quita un aforo temporal: esas fechas vuelven al aforo normal. */
+  borrarAforoFecha: (id, accessToken) =>
+    request(`/citas/aforo/fechas/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: authHeaders(accessToken),
+    }),
+
   /** Feriados del año y las tiendas que trabajan cada uno. */
   feriados: (anio, accessToken) =>
     request(`/citas/feriados?anio=${encodeURIComponent(anio)}`, { headers: authHeaders(accessToken) }),

@@ -41,7 +41,9 @@ function RolAccesoCard({ rol, categorias, guardando, onGuardar, sinCategorias = 
 
       {rol.accesoTotal ? (
         <p className="mt-3 text-xs leading-relaxed text-gray-500">
-          Ve todas las categorías por política de seguridad. Este acceso no se puede recortar.
+          {rol.nombre === 'ADMIN' && categorias.some((c) => c.reservada)
+            ? `Ve todas las categorías salvo las reservadas (${categorias.filter((c) => c.reservada).map((c) => c.nombre).join(', ')}).`
+            : 'Ve todas las categorías por política de seguridad. Este acceso no se puede recortar.'}
         </p>
       ) : (
         <>

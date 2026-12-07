@@ -1025,7 +1025,7 @@ const PASOS_JUEGO = {
   rodada: 'Terminaron el recorrido',
   ver_ficha: 'Fueron a la ficha desde el juego',
 };
-const ORIGENES_JUEGO = { ficha: 'Ficha de producto', tienda: 'Tarjeta en /tienda', cuenta: 'Mi cuenta', directo: 'Ruta directa / otro' };
+const ORIGENES_JUEGO = { ficha: 'Ficha de producto', tienda: 'Tarjeta en /tienda', cuenta: 'Mi cuenta', app: 'App móvil', directo: 'Ruta directa / otro' };
 const GRUPOS_JUEGO = { completaron: 'Completaron el juego', sin_terminar: 'Jugaron sin terminar', no_jugaron: 'No jugaron' };
 const nombreModelo = (slug) => slug.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 

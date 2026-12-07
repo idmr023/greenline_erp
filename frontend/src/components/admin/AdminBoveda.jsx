@@ -25,6 +25,7 @@ import {
   guardarItem,
   guardarRecuperacion,
   listarCategorias,
+  categoriasEscribibles,
   rolesSinCategorias,
   obtenerOwnerId,
   registrarEvento,
@@ -95,7 +96,7 @@ const etiquetaBoveda = (vault, yo) =>
   vault?.nombre || (vault && yo && vault.owner_id === yo ? 'Mi bóveda' : NOMBRE_POR_DEFECTO);
 
 /** §40 — D1: ver y copiar es de todo el staff; escribir, no. */
-const SOLO_ESCRITURA = 'Sólo ADMIN y DESARROLLADOR_WEB pueden modificar los secretos (§40).';
+const SOLO_ESCRITURA = 'Sólo ADMIN y DESARROLLADOR_WEB pueden hacer esto en la bóveda (§40).';
 
 /** §28 — techo de secretos por importación: nada de ingesta masiva. */
 const MAX_IMPORT_POR_FICHERO = 500;
@@ -143,6 +144,19 @@ export default function AdminBoveda() {
   // no debe ni ofrecerla a los demás roles (permiso único: boveda:write).
   const ability = useAbility();
   const puedeEscribir = ability.can('write', 'boveda');
+  // Gestores (ADMIN/DESARROLLADOR_WEB): crear/borrar bóvedas, importar y
+  // limpiar. Las categorías en que cada uno escribe las decide el RLS
+  // (`boveda_categorias_escribibles`): ADMIN todas menos las reservadas
+  // (servicio técnico), JEFE_DE_ALMACEN sólo `servicio_tecnico`.
+  const esGestor = rolesDe(user).some((rol) => ROLES_GESTORES_BOVEDA.includes(rol));
+  const [escribibles, setEscribibles] = useState([]);
+  useEffect(() => {
+    if (!puedeEscribir) return undefined;
+    let vivo = true;
+    categoriasEscribibles().then((lista) => { if (vivo) setEscribibles(lista); });
+    return () => { vivo = false; };
+  }, [puedeEscribir]);
+  const puedeEscribirEn = (categoria) => puedeEscribir && escribibles.includes(categoria);
 
   const [cargando, setCargando] = useState(true);
   const [errorCarga, setErrorCarga] = useState(null);
@@ -776,7 +790,7 @@ useEffect(() => {
 
   const alEliminarBoveda = useCallback(async () => {
     const vaultId = bootstrap?.bovedaId;
-    if (!puedeEscribir || !vaultId) return;
+    if (!esGestor || !vaultId) return;
     const confirmacion = window.prompt(
       `Esta acción elimina la bóveda y todos sus secretos.\n\nEscribe ELIMINAR para continuar:`,
     );
@@ -803,12 +817,12 @@ useEffect(() => {
     } finally {
       setTrabajando(false);
     }
-  }, [bloquear, bootstrap, leerBootstrap, masterPanel, pasoEliminar, puedeEscribir]);
+  }, [bloquear, bootstrap, leerBootstrap, masterPanel, pasoEliminar, esGestor]);
 
   const alEliminarBovedaBloqueada = useCallback(async (e) => {
     e?.preventDefault?.();
     const vaultId = bovedaAEliminar || bootstrap?.boveda?.id;
-    if (!puedeEscribir || !vaultId) return;
+    if (!esGestor || !vaultId) return;
     setErrorEliminarBloqueada(null);
     if (confirmacionEliminarBloqueada !== 'ELIMINAR') {
       setErrorEliminarBloqueada('Escribe ELIMINAR para confirmar.');
@@ -841,7 +855,7 @@ useEffect(() => {
     bootstrap,
     confirmacionEliminarBloqueada,
     passwordEliminarBloqueada,
-    puedeEscribir,
+    esGestor,
     recargar,
     registrarEvento,
     eliminarBovedaAdministrativa,
@@ -945,7 +959,7 @@ useEffect(() => {
    */
   const alEliminarRotos = useCallback(async () => {
     setMensaje(null);
-    if (!puedeEscribir) {
+    if (!esGestor) {
       setMensaje({ tipo: 'error', texto: SOLO_ESCRITURA });
       return;
     }
@@ -960,7 +974,7 @@ useEffect(() => {
     } catch (err) {
       setMensaje({ tipo: 'error', texto: err?.message || 'No se pudieron eliminar los ítems dañados.' });
     }
-  }, [generacion, items, itemsRotos, puedeEscribir]);
+  }, [generacion, items, itemsRotos, esGestor]);
 
   // ---------------------------------------------------------------------
   // Fase 4 — §25 recuperación, §27 cambio de maestra, §28 exportación.
@@ -1099,7 +1113,7 @@ useEffect(() => {
     async (ev) => {
       ev?.preventDefault?.();
       setMensaje(null);
-      if (!puedeEscribir) return fallo(null, SOLO_ESCRITURA);
+      if (!esGestor) return fallo(null, SOLO_ESCRITURA);
       if (!ficheroImport) return fallo(null, 'Elige primero un fichero de export.');
 
       setTrabajando(true);
@@ -1179,7 +1193,7 @@ useEffect(() => {
         setTrabajando(false);
       }
     },
-    [bootstrap, descifrarTodo, ficheroImport, generacion, leerBootstrap, obtenerCliente, passImport, puedeEscribir],
+    [bootstrap, descifrarTodo, ficheroImport, generacion, leerBootstrap, obtenerCliente, passImport, esGestor],
   );
 
   /**
@@ -1332,7 +1346,7 @@ useEffect(() => {
                 ))}
               </select>
             </label>
-            {puedeEscribir && (
+            {esGestor && (
               <form onSubmit={alEliminarBovedaBloqueada} className="mt-3 space-y-2 rounded-lg border border-red-100 bg-red-50 p-3">
                 <p className="text-xs font-semibold text-red-800">Eliminar la bóveda seleccionada</p>
                 <input
@@ -1369,7 +1383,7 @@ useEffect(() => {
           </div>
         )}
 
-        {puedeEscribir && !creada && !creandoNueva && (
+        {esGestor && !creada && !creandoNueva && (
           <button
             type="button"
             onClick={() => {
@@ -1400,7 +1414,7 @@ useEffect(() => {
           </button>
         )}
 
-        {creada && !puedeEscribir && (
+        {creada && !esGestor && (
           <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
             Sólo ADMIN y DESARROLLADOR_WEB pueden crear bóvedas.
           </p>
@@ -1536,7 +1550,7 @@ useEffect(() => {
               ocupado ||
               master.length === 0 ||
               (sinClave && !migrando && !pidiendoAcceso) ||
-              (creada && !puedeEscribir) ||
+              (creada && !esGestor) ||
               ((creada || migrando) && master2.length === 0)
             }
             className="w-full rounded-lg bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-50"
@@ -1687,10 +1701,17 @@ useEffect(() => {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {puedeEscribir && (
+          {puedeEscribir && escribibles.length > 0 && (
             <button
               type="button"
-              onClick={() => { setAbriendoForm(true); setEditando(null); setForm(ITEM_VACIO); }}
+              onClick={() => {
+                setAbriendoForm(true);
+                setEditando(null);
+                setForm({
+                  ...ITEM_VACIO,
+                  categoria: escribibles.includes(ITEM_VACIO.categoria) ? ITEM_VACIO.categoria : (escribibles[0] || ITEM_VACIO.categoria),
+                });
+              }}
               className="inline-flex items-center gap-1 rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-dark"
             >
               <Plus className="h-3.5 w-3.5" /> Nuevo
@@ -1747,7 +1768,7 @@ useEffect(() => {
             la verificación de integridad, así que no se pueden descifrar (se crearon ligados a
             un id que ya no es el de su fila). El resto de la bóveda funciona con normalidad.
           </p>
-          {puedeEscribir && (
+          {esGestor && (
             <button
               type="button"
               onClick={alEliminarRotos}
@@ -1793,7 +1814,7 @@ useEffect(() => {
             >
               Exportar cifrado
             </button>
-            {puedeEscribir && (
+            {esGestor && (
               <button
                 type="button"
                 onClick={() => setPanel(panel === 'import' ? null : 'import')}
@@ -1803,7 +1824,7 @@ useEffect(() => {
                 Importar export
               </button>
             )}
-            {puedeEscribir && (
+            {esGestor && (
               <button
                 type="button"
                 onClick={() => setPanel(panel === 'delete' ? null : 'delete')}
@@ -2076,7 +2097,7 @@ useEffect(() => {
               className="mt-1 w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
             >
               {categorias.length === 0 && <option value="general">Claves Generales</option>}
-              {categorias.map((c) => (
+              {categorias.filter((c) => escribibles.includes(c.clave)).map((c) => (
                 <option key={c.clave} value={c.clave}>
                   {c.nombre}
                 </option>
@@ -2212,7 +2233,7 @@ useEffect(() => {
                 )}
               </div>
               <div className="flex shrink-0 gap-1">
-                {puedeEscribir && (
+                {puedeEscribirEn(registro.categoria ?? registro.datos?.categoria) && (
                   <>
                     <button
                       type="button"

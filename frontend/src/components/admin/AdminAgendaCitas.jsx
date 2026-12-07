@@ -100,6 +100,7 @@ function AforoTienda({ tiendaId, capacidad, accessToken, puedeAprobar, onGuardad
     return (
       <div className="mb-4 text-sm bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-3 py-2">
         Aforo actual: {capacidad} por día. Solicitud pendiente de aprobación: {pendiente.vacantesNuevas} por día
+        {pendiente.desde ? ` ${textoRango(pendiente.desde, pendiente.hasta)}` : ''}
         {pendiente.motivo ? ` (${pendiente.motivo})` : ''}.
         {mensaje && !mensaje.error && <span className="block text-xs mt-1">{mensaje.texto}</span>}
       </div>
@@ -139,6 +140,176 @@ function AforoTienda({ tiendaId, capacidad, accessToken, puedeAprobar, onGuardad
       </button>
       {mensaje && <span className={`text-xs ${mensaje.error ? 'text-red-600' : 'text-emerald-700'}`}>{mensaje.texto}</span>}
     </div>
+  );
+}
+
+const soloFecha = (v) => String(v || '').slice(0, 10);
+/** "el 24 de diciembre" o "del 24 de diciembre al 2 de enero". */
+const textoRango = (desde, hasta) => {
+  const d = soloFecha(desde);
+  const h = soloFecha(hasta) || d;
+  return d === h ? `el ${fmtCorto(d)}` : `del ${fmtCorto(d)} al ${fmtCorto(h)}`;
+};
+
+/**
+ * Aforo por fechas: un cupo distinto para un día o un rango; fuera del
+ * rango vuelve el aforo normal. Quien aprueba (Jefe de almacén) lo fija
+ * directo; la tienda lo solicita. Los feriados del rango que la tienda no
+ * trabaja siguen cerrados: se avisan antes de guardar.
+ */
+function AforoPorFechas({ tiendaId, accessToken, puedeAprobar, onGuardado }) {
+  const [aforos, setAforos] = useState([]);
+  const [feriados, setFeriados] = useState([]); // [{ fecha, tiendaIds }]
+  const [desde, setDesde] = useState('');
+  const [hasta, setHasta] = useState('');
+  const [vacantes, setVacantes] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const [mensaje, setMensaje] = useState(null);
+
+  const cargar = useCallback(() => {
+    citasAPI.aforosFechas({ tiendaId }, accessToken)
+      .then((d) => setAforos(d.aforos || []))
+      .catch(() => setAforos([]));
+  }, [tiendaId, accessToken]);
+
+  useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    const anio = Number(hoyISO().slice(0, 4));
+    Promise.all([citasAPI.feriados(anio, accessToken), citasAPI.feriados(anio + 1, accessToken)])
+      .then(([a, b]) => setFeriados([...(a.feriados || []), ...(b.feriados || [])]))
+      .catch(() => setFeriados([]));
+  }, [accessToken]);
+
+  const fin = hasta || desde;
+  const feriadosDelRango = desde
+    ? feriados.filter((f) => f.fecha >= desde && f.fecha <= fin)
+    : [];
+
+  async function guardar() {
+    const n = Number(vacantes);
+    if (!desde) return setMensaje({ error: true, texto: 'Elige la fecha (o el rango).' });
+    if (fin < desde) return setMensaje({ error: true, texto: '"Hasta" no puede ser antes que "desde".' });
+    if (vacantes === '' || !Number.isInteger(n) || n < 0 || n > 50) {
+      return setMensaje({ error: true, texto: 'Las vacantes deben ser un número entre 0 y 50.' });
+    }
+    setGuardando(true);
+    setMensaje(null);
+    try {
+      const payload = { tiendaId, desde, hasta: fin, motivo: motivo.trim() || undefined };
+      if (puedeAprobar) {
+        await citasAPI.crearAforoFecha({ ...payload, vacantes: n }, accessToken);
+        setMensaje({ error: false, texto: `Aforo de ${n} guardado ${textoRango(desde, fin)}.` });
+        cargar();
+        onGuardado();
+      } else {
+        await citasAPI.solicitarAforo({ ...payload, vacantesDia: n }, accessToken);
+        setMensaje({ error: false, texto: 'Solicitud enviada. El Jefe de almacén debe aprobarla.' });
+      }
+      setDesde('');
+      setHasta('');
+      setVacantes('');
+      setMotivo('');
+    } catch (err) {
+      setMensaje({ error: true, texto: err?.error || err?.message || 'No se pudo guardar el aforo por fechas.' });
+    }
+    setGuardando(false);
+  }
+
+  async function quitar(a) {
+    if (!window.confirm(`¿Quitar el aforo de ${a.vacantes} ${textoRango(a.desde, a.hasta)}? Vuelve el aforo normal.`)) return;
+    try {
+      await citasAPI.borrarAforoFecha(a.id, accessToken);
+      cargar();
+      onGuardado();
+    } catch (err) {
+      setMensaje({ error: true, texto: err?.error || err?.message || 'No se pudo quitar el aforo.' });
+    }
+  }
+
+  const hoy = hoyISO();
+  return (
+    <details className="mb-4 bg-white border border-gray-200 rounded-xl p-4 text-sm">
+      <summary className="cursor-pointer font-semibold text-gray-800">
+        Aforo por fechas
+        <span className="font-normal text-gray-500"> · un cupo distinto para un día o un rango; después vuelve el aforo normal</span>
+      </summary>
+
+      {aforos.length > 0 && (
+        <ul className="mt-3 space-y-2">
+          {aforos.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border border-gray-100 rounded-lg px-3 py-2">
+              <span className="text-gray-700">
+                <strong>{a.vacantes} vacantes por día</strong> {textoRango(a.desde, a.hasta)}
+                {a.motivo ? <span className="text-gray-500"> · {a.motivo}</span> : null}
+                {a.feriadosSinAtencion?.length > 0 && (
+                  <span className="block text-xs text-amber-700">
+                    Feriado sin atención: {a.feriadosSinAtencion.map((f) => fmtCorto(f)).join(', ')} (la agenda sigue cerrada ese día)
+                  </span>
+                )}
+              </span>
+              {puedeAprobar && (
+                <button
+                  type="button"
+                  onClick={() => quitar(a)}
+                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Quitar
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <label className="text-xs font-semibold text-gray-500">
+          Desde
+          <input type="date" min={hoy} value={desde} onChange={(e) => setDesde(e.target.value)}
+            className="block mt-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 font-normal" />
+        </label>
+        <label className="text-xs font-semibold text-gray-500">
+          Hasta (vacío = un solo día)
+          <input type="date" min={desde || hoy} value={hasta} onChange={(e) => setHasta(e.target.value)}
+            className="block mt-1 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 font-normal" />
+        </label>
+        <label className="text-xs font-semibold text-gray-500">
+          Vacantes por día
+          <input type="number" min={0} max={50} value={vacantes} onChange={(e) => setVacantes(e.target.value)}
+            className="block mt-1 w-24 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700 font-normal" />
+        </label>
+        <input
+          type="text"
+          value={motivo}
+          onChange={(e) => setMotivo(e.target.value)}
+          maxLength={500}
+          placeholder="Motivo (opcional)"
+          className="w-56 border border-gray-200 rounded-lg px-3 py-2 text-sm text-gray-700"
+        />
+        <button
+          type="button"
+          onClick={guardar}
+          disabled={guardando}
+          className="px-3 py-2 rounded-lg bg-brand text-white text-xs font-semibold hover:opacity-90 disabled:opacity-40"
+        >
+          {guardando ? 'Enviando…' : puedeAprobar ? 'Guardar aforo por fechas' : 'Solicitar aforo por fechas'}
+        </button>
+      </div>
+
+      {feriadosDelRango.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs">
+          {feriadosDelRango.map((f) => (
+            <li key={f.fecha} className={f.tiendaIds.includes(tiendaId) ? 'text-emerald-700' : 'text-amber-700'}>
+              {fmtCorto(f.fecha)} es feriado: {f.tiendaIds.includes(tiendaId)
+                ? 'activado para esta tienda, se agenda con este aforo.'
+                : 'no activado para esta tienda, la agenda sigue cerrada ese día.'}
+            </li>
+          ))}
+        </ul>
+      )}
+      {mensaje && <p className={`text-xs mt-2 ${mensaje.error ? 'text-red-600' : 'text-emerald-700'}`}>{mensaje.texto}</p>}
+    </details>
   );
 }
 
@@ -184,7 +355,9 @@ function SolicitudesAforo({ accessToken, onResuelta }) {
         {solicitudes.map((s) => (
           <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 bg-white rounded-lg border border-amber-100 px-3 py-2">
             <span className="text-gray-700">
-              <strong>{s.tienda?.name || 'Tienda'}</strong>: de {s.vacantesActual} a {s.vacantesNuevas} vacantes por día
+              <strong>{s.tienda?.name || 'Tienda'}</strong>: {s.desde
+                ? `${s.vacantesNuevas} vacantes por día ${textoRango(s.desde, s.hasta)} (luego vuelve a ${s.vacantesActual})`
+                : `de ${s.vacantesActual} a ${s.vacantesNuevas} vacantes por día`}
               {s.motivo ? <span className="text-gray-500"> · {s.motivo}</span> : null}
             </span>
             <span className="flex gap-2">
@@ -513,6 +686,16 @@ export default function AdminAgendaCitas() {
         />
       )}
 
+      {puedeEditar && tiendaId && (
+        <AforoPorFechas
+          key={`fechas-${tiendaId}`}
+          tiendaId={tiendaId}
+          accessToken={accessToken}
+          puedeAprobar={puedeAprobarAforo}
+          onGuardado={cargar}
+        />
+      )}
+
       {/* Estado */}
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4 mb-4 text-sm flex items-center gap-2">
@@ -553,7 +736,7 @@ export default function AdminAgendaCitas() {
                         !d.atiende ? 'text-gray-400' : d.libres > 0 ? 'text-emerald-600' : 'text-red-500'
                       }`}
                     >
-                      {!d.atiende ? 'No atiende' : d.feriado ? 'Feriado' : `${d.feriadoHabilitado ? 'Feriado · ' : ''}${d.libres} de ${d.capacidad} libres`}
+                      {!d.atiende ? 'No atiende' : d.feriado ? 'Feriado' : `${d.feriadoHabilitado ? 'Feriado · ' : ''}${d.libres} de ${d.capacidad} libres${d.aforoEspecial ? " · aforo por fecha" : ""}`}
                     </p>
                   </div>
 

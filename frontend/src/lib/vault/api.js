@@ -668,6 +668,17 @@ export async function listarCategorias() {
 }
 
 /**
+ * Categorías en las que la sesión puede escribir secretos (RLS
+ * `boveda_puede_escribir`): los gestores, todas; JEFE_DE_ALMACEN, sólo
+ * `servicio_tecnico`. Devuelve [] si no se puede saber (fail-closed).
+ */
+export async function categoriasEscribibles() {
+  const { data, error } = await supabase.rpc('boveda_categorias_escribibles');
+  if (error) return [];
+  return (data || []).map((fila) => (typeof fila === 'string' ? fila : fila?.boveda_categorias_escribibles)).filter(Boolean);
+}
+
+/**
  * C2 — ¿ninguno de los roles del usuario tiene categorías en la matriz?
  * Distingue «sin acceso» de «bóveda vacía». ADMIN/DESARROLLADOR_WEB ven todo.
  * Devuelve null si no se puede saber (RLS o red): no se muestra aviso.

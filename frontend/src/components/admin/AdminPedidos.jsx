@@ -20,10 +20,17 @@ import { useAuth } from '../../contexts/AuthContext';
 // Los estados son los de la base (pedidos_estado_check):
 //   NUEVO → SOLICITADO_ALMACEN → EN_PREPARACION → EN_TRASLADO →
 //   LISTO → ENTREGADO, con CANCELADO como salida.
+// Entrega en distribuidor: nace en SOLICITADO_ALMACEN (directo al
+// almacén). Envío nacional (sin tienda ni distribuidor cerca): nace en
+// VENTAS_NACIONAL y ventas nacional lo deriva al almacén con una nota
+// (producto, color, destino). Los pedidos se leen y avanzan por la API
+// (/api/pedidos/panel): ella valida la transición, guarda el historial y
+// avisa al responsable de cada etapa (almacén, reparto, tienda, cliente).
 // ============================================================
 
 const ESTADOS = [
   { value: 'NUEVO', label: 'Nuevo', dot: 'bg-blue-500', badge: 'bg-blue-50 text-blue-700' },
+  { value: 'VENTAS_NACIONAL', label: 'En ventas nacional', dot: 'bg-purple-500', badge: 'bg-purple-50 text-purple-700' },
   { value: 'SOLICITADO_ALMACEN', label: 'Solicitado al almacén', dot: 'bg-cyan-500', badge: 'bg-cyan-50 text-cyan-700' },
   { value: 'EN_PREPARACION', label: 'En preparación', dot: 'bg-amber-500', badge: 'bg-amber-50 text-amber-700' },
   { value: 'EN_TRASLADO', label: 'En traslado', dot: 'bg-indigo-500', badge: 'bg-indigo-50 text-indigo-700' },
@@ -33,6 +40,12 @@ const ESTADOS = [
 ];
 
 const est = (v) => ESTADOS.find((e) => e.value === v) || ESTADOS[0];
+const ESTADOS_FINALES = ['ENTREGADO', 'CANCELADO'];
+const ENTREGA = {
+  TIENDA: 'Retiro en tienda',
+  DISTRIBUIDOR: 'Entrega en distribuidor',
+  NACIONAL: 'Envío nacional',
+};
 
 const ESTADOS_SOLICITUD = [
   { value: '', label: 'Todas' },
@@ -69,32 +82,71 @@ export default function AdminPedidos() {
   const [sendingId, setSendingId] = useState(null);
   const [atendiendo, setAtendiendo] = useState(null);
   const [servir, setServir] = useState({});
+  const [distribuidores, setDistribuidores] = useState([]);
+  const [filtroEstado, setFiltroEstado] = useState('');
+  const [historiales, setHistoriales] = useState({});
 
   const nombreTienda = useMemo(() => {
     const mapa = new Map(tiendas.map((t) => [t.id, t.name]));
     return (id) => mapa.get(id) || (id ? 'Tienda' : 'Sin tienda');
   }, [tiendas]);
 
+  const nombreDistribuidor = useMemo(() => {
+    const mapa = new Map(distribuidores.map((d) => [d.id, d]));
+    return (id) => {
+      const d = mapa.get(id);
+      return d ? `${d.name}${d.district ? ` (${d.district})` : ''}` : 'Distribuidor';
+    };
+  }, [distribuidores]);
+
+  const destino = (p) => {
+    if (p.entrega_tipo === 'DISTRIBUIDOR') return nombreDistribuidor(p.distribuidor_id);
+    if (p.entrega_tipo === 'NACIONAL') {
+      return [p.cliente?.distrito, p.cliente?.provincia, p.cliente?.departamento].filter(Boolean).join(', ') || 'Envío nacional';
+    }
+    return nombreTienda(p.tienda_id);
+  };
+
+  // Los pedidos se leen por la API: hace falta el token de la sesión.
   useEffect(() => {
     load();
+  }, [accessToken]);
+
+  useEffect(() => {
     supabase
       .from('greenline_stores')
       .select('id, name, active')
       .order('name')
       .then(({ data }) => setTiendas(data || []));
+    supabase
+      .from('greenline_distributors_public')
+      .select('id, name, district')
+      .then(({ data }) => setDistribuidores(data || []));
   }, []);
 
-  async function load() {
-    const { data, error: err } = await supabase
-      .from('pedidos')
-      .select('*')
-      .order('created_at', { ascending: false });
-    if (err) {
-      setError('No se pudieron cargar los pedidos.');
+  async function load(estado = filtroEstado) {
+    if (!accessToken) {
+      setLoading(false);
+      return;
     }
-    setPedidos(data || []);
+    try {
+      const res = await pedidosAPI.panel(accessToken, estado || undefined);
+      setPedidos(res?.pedidos || []);
+      setError('');
+    } catch (err) {
+      setError(err?.error || 'No se pudieron cargar los pedidos.');
+    }
     setLoading(false);
     await loadSolicitudes();
+  }
+
+  async function cargarHistorial(id) {
+    try {
+      const res = await pedidosAPI.historial(accessToken, id);
+      setHistoriales((prev) => ({ ...prev, [id]: res?.historial || [] }));
+    } catch {
+      setHistoriales((prev) => ({ ...prev, [id]: [] }));
+    }
   }
 
   async function loadSolicitudes() {
@@ -120,17 +172,21 @@ export default function AdminPedidos() {
       // Cancelar libera el stock que el pedido tenía reservado en la
       // tienda: lo hace el backend (no el panel) para que quede auditado.
       if (next === 'CANCELADO') {
+        if (!window.confirm(`¿Cancelar el pedido ${pedido.codigo}? Se libera el stock reservado.`)) return;
         await stockAPI.cancelarPedido(accessToken, pedido.id);
+        setPedidos((prev) =>
+          prev.map((p) => (p.id === pedido.id ? { ...p, estado: next, transiciones: [] } : p)),
+        );
       } else {
-        const { error: err } = await supabase
-          .from('pedidos')
-          .update({ estado: next })
-          .eq('id', pedido.id);
-        if (err) throw new Error(err.message);
+        let nota;
+        if (pedido.estado === 'VENTAS_NACIONAL' && next === 'SOLICITADO_ALMACEN') {
+          nota = window.prompt('Indica al almacén el producto, el color y a dónde se envía:');
+          if (!nota || nota.trim().length < 5) return;
+        }
+        const res = await pedidosAPI.cambiarEstado(accessToken, pedido.id, next, nota?.trim());
+        setPedidos((prev) => prev.map((p) => (p.id === pedido.id ? { ...p, ...res.pedido } : p)));
       }
-      setPedidos((prev) =>
-        prev.map((p) => (p.id === pedido.id ? { ...p, estado: next } : p)),
-      );
+      cargarHistorial(pedido.id);
     } catch (err) {
       alert(err?.error || err?.message || 'No se pudo actualizar el estado.');
     } finally {
@@ -201,13 +257,13 @@ export default function AdminPedidos() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Pedidos</h1>
           <p className="text-sm text-gray-500 mt-1">
-            Pedidos realizados desde la tienda web. Cada pedido tiene una tienda de retiro:
-            si la sede no tiene stock, se pide al almacén central.
+            Pedidos de la tienda web. Retiro en tienda: si la sede no tiene stock, se pide al
+            almacén central. Distribuidor: directo al almacén. Envío nacional: primero pasa por ventas nacional.
           </p>
         </div>
         <button
           type="button"
-          onClick={load}
+          onClick={() => load()}
           className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 transition-colors"
         >
           <RefreshCw className="w-4 h-4" />
@@ -374,6 +430,25 @@ export default function AdminPedidos() {
         </div>
       ) : (
         <div className="space-y-3">
+          <div className="flex gap-2 flex-wrap">
+            {[{ value: '', label: 'Todos' }, ...ESTADOS].map((f) => (
+              <button
+                key={f.value || 'todos'}
+                type="button"
+                onClick={() => {
+                  setFiltroEstado(f.value);
+                  load(f.value);
+                }}
+                className={`px-3 py-1.5 rounded-full text-xs font-bold ${
+                  filtroEstado === f.value
+                    ? 'bg-brand text-white'
+                    : 'text-gray-500 border border-gray-200 hover:border-brand hover:text-brand'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
           {pedidos.map((p) => {
             const st = est(p.estado);
             const isExpanded = expanded === p.id;
@@ -383,7 +458,10 @@ export default function AdminPedidos() {
                 {/* Resumen */}
                 <button
                   type="button"
-                  onClick={() => setExpanded(isExpanded ? null : p.id)}
+                  onClick={() => {
+                    setExpanded(isExpanded ? null : p.id);
+                    if (!isExpanded && !historiales[p.id]) cargarHistorial(p.id);
+                  }}
                   className="w-full flex items-center justify-between gap-3 px-4 py-3 text-left"
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -398,7 +476,7 @@ export default function AdminPedidos() {
                       <p className="text-xs text-gray-500 truncate">
                         {p.cliente?.nombre}
                         {p.cliente?.telefono ? ` · ${p.cliente.telefono}` : ''}
-                        {p.tienda_id ? ` · ${nombreTienda(p.tienda_id)}` : ''}
+                        {` · ${destino(p)}`}
                       </p>
                     </div>
                   </div>
@@ -434,9 +512,9 @@ export default function AdminPedidos() {
                     {/* Tienda de retiro */}
                     <div className="flex items-center gap-2 text-sm text-gray-600">
                       <Package className="w-4 h-4 text-gray-400" />
-                      Tienda de retiro:{' '}
+                      {ENTREGA[p.entrega_tipo || 'TIENDA']}:{' '}
                       <span className="font-semibold text-gray-900">
-                        {nombreTienda(p.tienda_id)}
+                        {destino(p)}
                       </span>
                       {p.estado === 'SOLICITADO_ALMACEN' && (
                         <span className="text-xs font-semibold text-cyan-700">
@@ -522,12 +600,16 @@ export default function AdminPedidos() {
                       <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">
                         Estado:
                       </span>
-                      {[st, ...ESTADOS.filter((e) => e.value !== p.estado)].map((op) => (
+                      {[
+                        st,
+                        ...ESTADOS.filter((e) => (p.transiciones || []).includes(e.value)),
+                        ...(ESTADOS_FINALES.includes(p.estado) ? [] : [est('CANCELADO')]),
+                      ].map((op) => (
                         <button
                           key={op.value}
                           type="button"
                           disabled={savingId === p.id}
-                          onClick={() => changeEstado(p, op.value)}
+                          onClick={() => op.value !== p.estado && changeEstado(p, op.value)}
                           className={`px-3 py-1.5 rounded-full text-xs font-bold transition-colors ${
                             p.estado === op.value
                               ? `${op.badge} cursor-default`
@@ -538,6 +620,27 @@ export default function AdminPedidos() {
                         </button>
                       ))}
                     </div>
+
+                    {/* Historial */}
+                    {historiales[p.id]?.length > 0 && (
+                      <div>
+                        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">
+                          Historial
+                        </p>
+                        <ol className="space-y-1">
+                          {historiales[p.id].map((h, i) => (
+                            <li key={i} className="text-xs text-gray-600">
+                              <span className="text-gray-400">{formatFecha(h.created_at)}</span>
+                              {' · '}
+                              <span className="font-semibold">{est(h.estado_nuevo).label}</span>
+                              {' · '}
+                              {h.actor_nombre}
+                              {h.nota ? <span className="block pl-4 text-gray-500">{h.nota}</span> : null}
+                            </li>
+                          ))}
+                        </ol>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

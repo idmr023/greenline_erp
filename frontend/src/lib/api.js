@@ -437,6 +437,23 @@ export const pedidosAPI = {
   send: (payload) =>
     request('/pedidos', { method: 'POST', body: JSON.stringify(payload) }),
 
+  // Flujo operativo (almacén, reparto, ventas nacional): ver
+  // greenline/backend/src/domain/pedido-flujo.js.
+  panel: (accessToken, estado) =>
+    request(`/pedidos/panel${estado ? `?estado=${encodeURIComponent(estado)}` : ''}`, {
+      headers: authHeaders(accessToken),
+    }),
+  historial: (accessToken, id) =>
+    request(`/pedidos/panel/${encodeURIComponent(id)}/historial`, {
+      headers: authHeaders(accessToken),
+    }),
+  cambiarEstado: (accessToken, id, estado, nota) =>
+    request(`/pedidos/panel/${encodeURIComponent(id)}/estado`, {
+      method: 'PATCH',
+      headers: authHeaders(accessToken),
+      body: JSON.stringify({ estado, ...(nota ? { nota } : {}) }),
+    }),
+
   reenviarEmail: (payload, accessToken) =>
     request('/pedidos/reenviar-email', {
       method: 'POST',

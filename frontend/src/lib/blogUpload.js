@@ -12,7 +12,7 @@ import { supabase } from './supabase';
  */
 export async function subirImagenBlog(file, slug) {
   if (!file) throw new Error('No se proporcionó ninguna imagen');
-  if (!slug) throw new Error('El slug del artículo es obligatorio');
+  if (!slug) throw new Error('Falta introducir el Título');
 
   const { data: { session } } = await supabase.auth.getSession();
   if (!session?.access_token) {
@@ -36,4 +36,30 @@ export async function subirImagenBlog(file, slug) {
   }
 
   return data.url;
+}
+
+/**
+ * Lista las imágenes ya subidas a la carpeta del artículo en Storage.
+ * @param {string} slug
+ * @returns {Promise<Array<{nombre: string, url: string, creado: string, tamano: string|null}>>}
+ */
+export async function listarImagenesBlog(slug) {
+  if (!slug) return [];
+
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    throw new Error('Sesión no válida. Inicia sesión de nuevo.');
+  }
+
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+  const res = await fetch(`${apiUrl}/blog/imagenes?slug=${encodeURIComponent(slug)}`, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+  });
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || res.statusText);
+  }
+
+  return data.imagenes || [];
 }

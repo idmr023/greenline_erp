@@ -6,6 +6,7 @@ import { sanitizeHtml } from '../../utils/sanitizeHtml';
 import { subirImagenBlog } from '../../lib/blogUpload';
 import BlogBlocksEditor from './blog/BlogBlocksEditor';
 import VistaPreviaModal from './blog/VistaPreviaModal';
+import BibliotecaArticulo from './blog/BibliotecaArticulo';
 import ConfirmModal from './ConfirmModal';
 import {
   Plus, Pencil, Trash2, ArrowLeft, Save, Upload, FileText,
@@ -820,6 +821,21 @@ export default function AdminBlog() {
           onImagesChange={setGalleryImages}
           uploadingGallery={uploadingGallery}
           setUploadingGallery={setUploadingGallery}
+        />
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-100 p-6 mb-6">
+        <h2 className="text-lg font-bold text-gray-900 mb-4">Imágenes subidas</h2>
+        <BibliotecaArticulo
+          slug={form.slug || slugify(form.title)}
+          ocupado={uploading || uploadingGallery}
+          portadaUrl={form.image_url}
+          galeriaUrls={galleryImages.map((g) => g.image_url)}
+          onUsarPortada={(url) => setField('image_url', url)}
+          onAgregarGaleria={(url) => {
+            setDirty(true);
+            setGalleryImages((prev) => [...prev, { image_url: url, image_alt: '', sort_order: prev.length }]);
+          }}
         />
       </div>
 

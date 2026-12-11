@@ -145,8 +145,8 @@ function adaptarVista(vista, catalogo = []) {
     slug: vista.slug || slugify(vista.nombre),
     manual_pdf: vista.manual_pdf || null,
     descripcion: vista.descripcion,
-    // Preventa vigente: el precio regular de la base pasa a ser el tachado.
-    precio_original: preventa ? vista.precio_actual : vista.precio_original,
+    // precio_original = precio de lista (tachado); precio_actual = precio de tiendas.
+    precio_original: preventa ? null : vista.precio_original,
     precio_actual: preventa ? preventa.precio : vista.precio_actual,
     preventa,
     // Precio por cuotas (categorías con `precio_por_cuotas`, p. ej. scooters):
@@ -183,7 +183,12 @@ function adaptarVista(vista, catalogo = []) {
       capacidad_bateria: ficha.capacidad_bateria || null,
       vida_util_bateria: ficha.vida_util_bateria || null,
       tipo_toma_corriente: ficha.tipo_toma_corriente || null,
-      tiempo_carga_min: ficha.tiempo_carga_min || null,
+      // Horas. Con tiempo_carga_max sale como rango ("6-8"), igual que autonomia_km.
+      tiempo_carga_min: ficha.tiempo_carga_min
+        ? ficha.tiempo_carga_max > ficha.tiempo_carga_min
+          ? `${ficha.tiempo_carga_min}-${ficha.tiempo_carga_max}`
+          : ficha.tiempo_carga_min
+        : null,
       velocidad_max_kmh: ficha.velocidad_max_kmh || null,
       autonomia_km: ficha.autonomia_km || null,
       carga_minima_kg: ficha.carga_minima_kg ?? null,

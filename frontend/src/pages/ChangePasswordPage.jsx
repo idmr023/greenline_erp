@@ -52,7 +52,7 @@ export default function ChangePasswordPage() {
       await linkSupabase(user.email, currentPassword, accessToken);
     } catch (err) {
       setLoading(false);
-      setError(`No se pudo validar la sesión de la bóveda: ${err?.message || 'error de conexión'}`);
+      setError(`No se pudo validar la sesión de la bóveda: ${err?.message || err?.error || 'error de conexión'}`);
       return;
     }
 

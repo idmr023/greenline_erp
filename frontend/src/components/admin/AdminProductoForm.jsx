@@ -42,6 +42,7 @@ const EMPTY_FICHA = {
   autonomia_km: '',
   velocidad_max_kmh: '',
   tiempo_carga_min: '',
+  tiempo_carga_max: '',
   capacidad_bateria: '',
   vida_util_bateria: '',
   bateria_extraible: false,
@@ -101,6 +102,7 @@ async function guardarFichaTecnica(ficha, isEdit, prodId) {
     autonomia_km: ficha.autonomia_km?.toString().trim() || null,
     velocidad_max_kmh: ficha.velocidad_max_kmh ? Number(ficha.velocidad_max_kmh) : null,
     tiempo_carga_min: ficha.tiempo_carga_min ? Number(ficha.tiempo_carga_min) : null,
+    tiempo_carga_max: ficha.tiempo_carga_max ? Number(ficha.tiempo_carga_max) : null,
     capacidad_bateria: ficha.capacidad_bateria || null,
     vida_util_bateria: ficha.vida_util_bateria || null,
     bateria_extraible: ficha.bateria_extraible,
@@ -325,6 +327,7 @@ export default function AdminProductoForm({ productoId, onBack, onSaved }) {
             autonomia_km: ft.autonomia_km || '',
             velocidad_max_kmh: ft.velocidad_max_kmh || '',
             tiempo_carga_min: ft.tiempo_carga_min || '',
+            tiempo_carga_max: ft.tiempo_carga_max || '',
             capacidad_bateria: ft.capacidad_bateria || '',
             vida_util_bateria: ft.vida_util_bateria || '',
             bateria_extraible: ft.bateria_extraible || false,
@@ -909,8 +912,11 @@ potencia_bateria: ft.potencia_bateria || '',
           <Field label="Velocidad Máx. (km/h)">
             <input type="number" value={ficha.velocidad_max_kmh} onChange={(e) => setFicha({ ...ficha, velocidad_max_kmh: e.target.value })} className="input" />
           </Field>
-          <Field label="Tiempo Carga (min)">
+          <Field label="Tiempo Carga mín. (horas)">
             <input type="number" value={ficha.tiempo_carga_min} onChange={(e) => setFicha({ ...ficha, tiempo_carga_min: e.target.value })} className="input" />
+          </Field>
+          <Field label="Tiempo Carga máx. (horas)">
+            <input type="number" value={ficha.tiempo_carga_max} onChange={(e) => setFicha({ ...ficha, tiempo_carga_max: e.target.value })} className="input" placeholder="Vacío si es un solo valor" />
           </Field>
           <Field label="Torque Máximo">
             <input value={ficha.torque_maximo} onChange={(e) => setFicha({ ...ficha, torque_maximo: e.target.value })} className="input" />

@@ -58,6 +58,7 @@ export default function AdminUsuarios() {
    * también (403) por si alguien manda la petición a mano.
    */
   const puedeExentar2FA = esAdmin || rolesDe(user).includes('DESARROLLADOR_WEB');
+  const puedeEditarCorreo = puedeExentar2FA;
 
   const [lista, setLista] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -225,7 +226,7 @@ export default function AdminUsuarios() {
             activo: form.activo,
             // Sólo viaja si cambió y el rol es ADMIN: el backend también lo
             // comprueba (403) por si alguien lo manda a mano.
-            ...(esAdmin && nuevoEmail && nuevoEmail !== editando.email ? { email: nuevoEmail } : {}),
+            ...(puedeEditarCorreo && nuevoEmail && nuevoEmail !== editando.email ? { email: nuevoEmail } : {}),
           },
           accessToken,
         );
@@ -670,11 +671,11 @@ export default function AdminUsuarios() {
 
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Email</label>
-                {editando && !esAdmin ? (
+                {editando && !puedeEditarCorreo ? (
                   <>
                     <input value={form.email} disabled className="input opacity-60" />
                     <p className="text-[11px] text-gray-400 mt-1">
-                      Sólo un administrador puede cambiar el correo.
+                      Sólo ADMIN o DESARROLLADOR_WEB pueden cambiar el correo.
                     </p>
                   </>
                 ) : (

@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import { citasAPI } from '../../lib/api';
 import {
-  Calendar, Clock, RefreshCw, Eye, CheckCircle2, AlertCircle, X,
+  Calendar, RefreshCw, Eye, CheckCircle2, AlertCircle, X,
   ExternalLink, MessageCircle, Download, Plus, Trash2, Mail, Wrench,
 } from '../../lib/icons';
 
@@ -228,7 +228,7 @@ function TabCitas({ accessToken, puedeEditar, tiendas }) {
             <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                  <th className="p-4">Fecha / Hora</th>
+                  <th className="p-4">Fecha</th>
                   <th className="p-4">Tienda</th>
                   <th className="p-4">Cliente</th>
                   <th className="p-4">Vehículo</th>
@@ -242,9 +242,6 @@ function TabCitas({ accessToken, puedeEditar, tiendas }) {
                   <tr key={c.id} className="hover:bg-gray-50/50 transition-colors">
                     <td className="p-4 whitespace-nowrap">
                       <p className="font-semibold text-gray-900">{formatFecha(c.fecha)}</p>
-                      <p className="text-xs text-gray-500 flex items-center gap-1">
-                        <Clock className="w-3 h-3" /> {c.horaInicio}–{c.horaFin}
-                      </p>
                     </td>
                     <td className="p-4 text-gray-700">{c.tienda?.name || '—'}</td>
                     <td className="p-4">
@@ -407,7 +404,7 @@ export function ModalCita({ cita, puedeEditar, accessToken, onClose, onUpdated, 
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
           <div>
-            <h2 className="font-bold text-gray-900">Cita — {formatFecha(cita.fecha)} {cita.horaInicio}</h2>
+            <h2 className="font-bold text-gray-900">Cita — {formatFecha(cita.fecha)}</h2>
             <span className={`inline-block mt-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${ESTADO_BADGE[cita.estado] || ''}`}>
               {ESTADO_LABEL[cita.estado] || cita.estado}
             </span>
@@ -427,7 +424,6 @@ export function ModalCita({ cita, puedeEditar, accessToken, onClose, onUpdated, 
 
           <div className="grid grid-cols-2 gap-4">
             <Dato label="Tienda" valor={cita.tienda ? `${cita.tienda.name} — ${cita.tienda.address}` : '—'} />
-            <Dato label="Horario" valor={`${cita.horaInicio}–${cita.horaFin} (hora de Perú)`} />
             <Dato label="Cliente" valor={cita.clienteNombre} />
             <Dato label="Contacto" valor={[cita.clienteEmail, cita.clienteTelefono].filter(Boolean).join(' · ') || '—'} />
             <Dato label="Vehículo" valor={[cita.vehiculo, cita.placa && `Placa ${cita.placa}`].filter(Boolean).join(' · ')} />

@@ -687,13 +687,19 @@ export async function rolesSinCategorias(roles) {
   const lista = (roles || []).filter(Boolean);
   if (lista.some((r) => r === 'ADMIN' || r === 'DESARROLLADOR_WEB')) return false;
   if (lista.length === 0) return null;
-  const { data, error } = await supabase
-    .from('boveda_rol_categorias')
-    .select('rol')
-    .in('rol', lista)
-    .limit(1);
-  if (error) return null;
-  return (data || []).length === 0;
+  // `boveda_rol_categorias` no tiene política SELECT (sólo service_role):
+  // leerla desde el navegador da siempre 0 filas. Se pregunta por cada
+  // categoría a `boveda_categoria_permitida`, que resuelve por auth.uid().
+  let categorias;
+  try {
+    categorias = await listarCategorias();
+  } catch {
+    return null;
+  }
+  const respuestas = await Promise.all(categorias.map((c) =>
+    supabase.rpc('boveda_categoria_permitida', { p_categoria: c.clave })));
+  if (respuestas.some((r) => r.error)) return null;
+  return !respuestas.some((r) => r.data === true);
 }
 
 /**

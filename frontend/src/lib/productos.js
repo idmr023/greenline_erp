@@ -145,8 +145,8 @@ function adaptarVista(vista, catalogo = []) {
     slug: vista.slug || slugify(vista.nombre),
     manual_pdf: vista.manual_pdf || null,
     descripcion: vista.descripcion,
-    // Preventa vigente: el precio regular de la base pasa a ser el tachado.
-    precio_original: preventa ? vista.precio_actual : vista.precio_original,
+    // precio_original = precio de lista (tachado); precio_actual = precio de tiendas.
+    precio_original: preventa ? null : vista.precio_original,
     precio_actual: preventa ? preventa.precio : vista.precio_actual,
     preventa,
     // Precio por cuotas (categorías con `precio_por_cuotas`, p. ej. scooters):
